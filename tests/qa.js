@@ -23,7 +23,7 @@ async function page(viewport = { width: 1440, height: 900 }, opts = {}) {
   if (opts.init) await ctx.addInitScript(opts.init);
   const p = await ctx.newPage();
   p.errs = [];
-  p.on('pageerror', e => p.errs.push('pageerror: ' + e.message));
+  p.on('pageerror', e => p.errs.push('pageerror: ' + e.message + (process.env.QA_STACK ? ' @ ' + (e.stack || '').split('\n').slice(1, 4).join(' | ') : '')));
   p.on('console', m => { if (m.type() === 'error' && !IGNORE.test(m.text())) p.errs.push('console: ' + m.text()); });
   await p.goto(URL); await p.waitForFunction(() => window.studioApp, null, { timeout: 15000 });
   await p.evaluate(() => { studioApp.hideWelcome(); });
@@ -413,6 +413,75 @@ const PNG = path.join(__dirname, 'fixtures/image.png');
       const v = A.model.dsVars().vars.find(x => x.name === 'color/brand');
       return { ok: step === 2 && /FFC21A/.test(seen[1]) && !!v, detail: { step, fed: seen[1]?.slice(0, 80), variable: !!v } }; }));
     await test('File › Import from GitHub: open repo, pick, import', async () => { await p.evaluate(() => studioApp.run('githubImport')); await p.fill('.gh-form [name=repo]', 'qa/kit'); await p.click('.gh-form button[type=submit]'); await p.waitForSelector('.gh-files input'); await p.check('.gh-files input'); const n0 = await p.evaluate(() => studioApp.model.elements.length); await p.click('[data-gh=import]'); await p.waitForTimeout(600); const r = await p.evaluate((n0) => ({ added: studioApp.model.elements.length - n0, open: !!document.querySelector('.gh-form'), prompt: /"op":"github"/.test(studioApp.aiSystemPrompt()) }), n0); return { ok: r.added >= 1 && !r.open && r.prompt, detail: r }; });
+  });
+
+  // ------------------------------------------------------------------ Rust engine (v3.39)
+  await suite('rust', async (p, test) => {
+    const mk = `(() => { let s = 7; const R = () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return (s >>> 0) / 4294967296; }; return (w, h, a) => { const c = Media.canvas(w, h), x = c.getContext('2d'); const g = x.createLinearGradient(0, 0, w, h); g.addColorStop(0, '#ff3355'); g.addColorStop(0.5, '#33ddaa'); g.addColorStop(1, '#2244ff'); x.fillStyle = g; x.fillRect(0, 0, w, h); for (let i = 0; i < 40; i++) { x.fillStyle = 'hsl(' + (R() * 360) + ',70%,' + (30 + R() * 50) + '%)'; x.beginPath(); x.arc(R() * w, R() * h, 4 + R() * 30, 0, 7); x.fill(); } if (a) x.clearRect(w / 4, h / 4, w / 3, h / 3); return c; }; })()`;
+    await test('engine active in the browser (CSP allows WebAssembly, nothing else)', () => p.evaluate(() => ({ ok: DSWasm.status() === 'active' && Media.kern().name === 'rust' && /'wasm-unsafe-eval'/.test(document.querySelector('meta[http-equiv="Content-Security-Policy"]').content) && !/'unsafe-eval'/.test(document.querySelector('meta[http-equiv="Content-Security-Policy"]').content), detail: { status: DSWasm.status(), err: DSWasm.error } })));
+    await test('GIF export: Rust and JavaScript produce identical files (5 option sets, alpha)', () => p.evaluate(async (mk) => { const img = eval(mk); const frames = [0, 1, 2, 3].map(i => ({ canvas: img(200, 150, i === 2), delay: 80 })); const out = {};
+      for (const o of [{}, { dither: true }, { globalPalette: false, colors: 32 }, { optimizeTransparency: true, fuzz: 4 }, { lossy: 120, optimizeTransparency: true, loop: 2 }]) { const a = new Uint8Array(await (await Media.encodeGIFWith(MediaKernelsJS, frames, o, () => {})).arrayBuffer()); const b = new Uint8Array(await (await Media.encodeGIF(frames, o)).arrayBuffer()); out[JSON.stringify(o)] = a.length === b.length && a.every((v, i) => v === b[i]) ? 'same' : a.length + ' vs ' + b.length; }
+      return { ok: Object.values(out).every(v => v === 'same'), detail: out }; }, mk));
+    await test('PNG-8, effects (posterize, threshold, tint, sharpen) and colour key match JavaScript', () => p.evaluate(async (mk) => { const img = eval(mk); const c = img(160, 120, true), bytes = async (b) => new Uint8Array(await b.arrayBuffer()), same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+      const r1 = await bytes(await Media.encodePNG8(c, 64, true)); DSWasm.enabled = false; const j1 = await bytes(await Media.encodePNG8(c, 64, true)); DSWasm.enabled = true;
+      const px = (cs) => cs[0].canvas.getContext('2d').getImageData(0, 0, 160, 120).data, F = [{ canvas: c, delay: 100 }]; const fx = { brightness: 100, contrast: 100, saturate: 100, posterize: 5, threshold: 0, tint: '#ff0066', tintAmount: 30, sharpen: 60 };
+      const r2 = px(Media.effects(F, fx)); DSWasm.enabled = false; const j2 = px(Media.effects(F, fx)); DSWasm.enabled = true;
+      const r3 = px(Media.transparency(F, { mode: 'key', color: '#2244ff', fuzz: 30 })); DSWasm.enabled = false; const j3 = px(Media.transparency(F, { mode: 'key', color: '#2244ff', fuzz: 30 })); DSWasm.enabled = true;
+      return { ok: same(r1, j1) && same(r2, j2) && same(r3, j3), detail: { png8: same(r1, j1), fx: same(r2, j2), key: same(r3, j3) } }; }, mk));
+    await test('failure falls back to JavaScript: a crashing kernel still exports a valid GIF', () => p.evaluate(async (mk) => { const img = eval(mk); const frames = [0, 1].map(() => ({ canvas: img(64, 48), delay: 100 })); const orig = DSWasm.GIFEncoder, warn = console.warn; console.warn = () => {};
+      DSWasm.GIFEncoder = () => { throw new Error('simulated trap'); }; let b; try { b = new Uint8Array(await (await Media.encodeGIF(frames, {})).arrayBuffer()); } finally { DSWasm.GIFEncoder = orig; console.warn = warn; }
+      const head = String.fromCharCode(...b.slice(0, 6)), back = DSWasm.ready(); return { ok: head === 'GIF89a' && b.at(-1) === 0x3b && back, detail: { head, len: b.length, recovered: back } }; }, mk));
+    await test('Settings › Media engine switch turns it off and on (saved)', async () => { await p.evaluate(() => studioApp.showSettings()); await p.waitForSelector('.st-form [name=rustEngine]'); const live = await p.textContent('#st-rust-now'); await p.click('.st-form [name=rustEngine]');
+      const off = await p.evaluate(() => ({ k: Media.kern().name, saved: JSON.parse(localStorage.getItem('designstudio.settings.v1')).rustEngine })); await p.click('.st-form [name=rustEngine]'); const on = await p.evaluate(() => Media.kern().name); await p.click('[data-st="done"]');
+      return { ok: /Rust/.test(live) && off.k === 'js' && off.saved === false && on === 'rust', detail: { live, off, on } }; });
+    await test('speed: Rust is faster than JavaScript on a 640×360 GIF with dithering', () => p.evaluate(async (mk) => { const img = eval(mk); const frames = [0, 1, 2, 3, 4, 5].map(() => ({ canvas: img(640, 360), delay: 80 })), o = { dither: true };
+      await Media.encodeGIF(frames, o); let t = performance.now(); await Media.encodeGIF(frames, o); const rust = performance.now() - t; t = performance.now(); await Media.encodeGIFWith(MediaKernelsJS, frames, o, () => {}); const js = performance.now() - t;
+      return { ok: rust < js, detail: { rustMs: Math.round(rust), jsMs: Math.round(js), speedup: +(js / rust).toFixed(2) } }; }, mk));
+  });
+
+  // ------------------------------------------------------------------ 3D inside Design, triggers, Rust (v3.38)
+  await suite('merge3d', async (p, test) => {
+    await p.evaluate(() => studioApp.setSection('design'));
+    await test('no separate 3D tab; 2D | 3D switch opens 3D in Design and Design stays selected', async () => { await p.click('#dim-switch [data-dim="3d"]'); await p.waitForFunction(() => studioApp.s3?.ready, null, { timeout: 30000 });
+      const r = await p.evaluate(() => ({ tab3d: !!document.querySelector('#section-switch [data-section="3d"]'), sec: studioApp.section, view3d: studioApp.view3d, designOn: document.querySelector('#section-switch [data-section="design"]').classList.contains('active'), dimOn: document.querySelector('#dim-switch [data-dim="3d"]').classList.contains('active'), ws: !document.getElementById('space3d-workspace').hidden }));
+      return { ok: !r.tab3d && r.sec === '3d' && r.view3d && r.designOn && r.dimOn && r.ws, detail: r }; });
+    await test('Design tab from Media returns to the last view (3D); 2D button goes back', async () => { await p.evaluate(() => studioApp.setSection('media')); await p.click('#section-switch [data-section="design"]'); const a = await p.evaluate(() => studioApp.section); await p.click('#dim-switch [data-dim="design"]'); const b = await p.evaluate(() => studioApp.section); return { ok: a === '3d' && b === 'design', detail: { a, b } }; });
+    await test('View & tools card: view presets, tone mapping, snap steps', async () => { await p.evaluate(() => { studioApp.setSection('3d'); studioApp.s3Select(null); studioApp.s3RenderPanel(); }); await p.waitForSelector('#s3-panel .d3-tools');
+      const r = await p.evaluate(async () => { const A = studioApp, q0 = A.s3.camera.position.toArray().join(); A.d3View('top'); await new Promise(r => setTimeout(r, 400)); const top = A.s3.camera.position.clone().sub(A.s3.orbit.target).normalize().y;
+        const sel = document.querySelector('#s3-panel [data-d3="toneMapping"]'); sel.value = 'agx'; sel.dispatchEvent(new Event('change')); const tm = A.s3.renderer.toneMapping === A.s3.L.THREE.AgXToneMapping && A.s3Scene().settings.toneMapping === 'agx';
+        const sm = document.querySelector('#s3-panel [data-d3="snapMove"]'); sm.value = '0.5'; sm.dispatchEvent(new Event('change')); A.s3.snap = false; A.s3ToggleSnap(); const snap = A.s3.gizmo.translationSnap === 0.5; A.s3ToggleSnap();
+        return { moved: q0 !== A.s3.camera.position.toArray().join(), top, tm, snap }; });
+      return { ok: r.moved && r.top > 0.99 && r.tm && r.snap, detail: r }; });
+    await test('Rust (Bevy) code card for a selected object and a light', () => p.evaluate(async () => { const A = studioApp, d = await A.s3Add('box'); A.s3Select(d.id); A.s3RenderPanel(); const box = document.querySelector('#s3-panel .d3-rust')?.textContent || '';
+      const l = await A.s3Add('pointLight'); A.s3Select(l.id); A.s3RenderPanel(); const lt = document.querySelector('#s3-panel .d3-rust')?.textContent || '';
+      return { ok: /Mesh3d\(meshes\.add\(Cuboid::new/.test(box) && /StandardMaterial/.test(box) && /Transform::from_xyz/.test(box) && /PointLight \{/.test(lt), detail: { box: box.slice(0, 120), lt: lt.slice(0, 80) } }; }));
+    await test('3D object tool: adds a linked 3D layer on the 2D canvas without opening 3D', async () => { await p.evaluate(() => studioApp.setSection('design')); await p.click('#tool-3d-insert'); await p.waitForSelector('.t3-menu');
+      const tool = await p.evaluate(() => document.querySelector('#tool-palette .tool-btn.active')?.dataset.tool); await p.click('.t3-menu button:has-text("Sphere")');
+      await p.waitForFunction(() => studioApp.model.links?.some(l => l.src.kind === '3d' && l.src.objId && studioApp.def3(l.src.objId)?.type === 'sphere'), null, { timeout: 20000 });
+      const r = await p.evaluate(() => { const A = studioApp, l = A.model.links.at(-1), el = A.model.findAnywhere(l.target.elId); return { sec: A.section, el: !!el && el.type === 'image', sel: A.model.selectedIds.has(el?.id) }; });
+      return { ok: r.sec === 'design' && r.el && r.sel && !!tool, detail: { ...r, tool } }; });
+    await test('Inspect + Handover show Rust (egui) code', () => p.evaluate(() => { const A = studioApp, M = A.model; const el = M.elements.find(e => e.type === 'rect') || M.elements.find(e => e.type !== 'text'); const out = Exporters.inspect(M, el); A.populateInspect(el);
+      const t = M.elements.find(e => e.type === 'text'), tx = t ? Exporters.inspect(M, t).rust : 'painter.text(';
+      return { ok: /egui::Rect::from_min_size/.test(out.rust) && /painter\.(rect|circle|add|image)/.test(out.rust) && /painter\.text\(/.test(tx) && document.getElementById('inspect-rust-code').textContent === out.rust, detail: out.rust.slice(0, 140) }; }));
+    await test('triggers: key combo, max times, chance 0, any-of conditions, turn on/off, random, idle', () => p.evaluate(() => { const bus = { v: { n: 0, b: false, r: 0 }, get(i) { return this.v[i]; }, set(i, x) { this.v[i] = x; }, fire() {}, toggle(i) { this.v[i] = !this.v[i]; }, onChange() { return () => {}; } };
+      const inputs = [{ id: 'n', type: 'number' }, { id: 'b', type: 'boolean' }, { id: 'r', type: 'number' }];
+      const T = (id, event, actions, extra = {}) => ({ id, scope: 'design', enabled: true, event, conditions: [], actions, ...extra });
+      const trg = [T('combo', { type: 'keyDown', key: 'Ctrl+S' }, [{ type: 'stepInput', inputId: 'n', by: 1, min: 0, max: 99 }]),
+        T('plain', { type: 'keyDown', key: 'K' }, [{ type: 'stepInput', inputId: 'n', by: 10, min: 0, max: 99 }], { maxTimes: 2 }),
+        T('never', { type: 'keyDown', key: 'J' }, [{ type: 'stepInput', inputId: 'n', by: 50, min: 0, max: 99 }], { chance: 0 }),
+        T('any', { type: 'keyDown', key: 'L' }, [{ type: 'toggleInput', inputId: 'b' }], { match: 'any', conditions: [{ inputId: 'n', op: '>', value: 1000 }, { inputId: 'n', op: '>=', value: 0 }] }),
+        T('off', { type: 'keyDown', key: 'M' }, [{ type: 'randomInput', inputId: 'r', min: 5, max: 5, whole: true }], { enabled: false }),
+        T('enabler', { type: 'keyDown', key: 'E' }, [{ type: 'enableTrigger', triggerId: 'off', to: 'on' }]),
+        T('idle', { type: 'idle', ms: 500 }, [{ type: 'setInput', inputId: 'b', value: 'false' }])];
+      const e = new TriggerEngine(trg, { animations: [], inputs }, bus, { apply() {}, get() {}, evaluateIn() {} }, 'design'); const log = [];
+      e.key('down', 's', { ctrl: false }); log.push(bus.v.n); e.key('down', 's', { ctrl: true }); log.push(bus.v.n);
+      e.key('down', 'k'); e.key('down', 'k'); e.key('down', 'k'); log.push(bus.v.n); e.key('down', 'j'); log.push(bus.v.n);
+      e.key('down', 'l'); log.push(bus.v.b); e.key('down', 'm'); log.push(bus.v.r); e.key('down', 'e'); e.key('down', 'm'); log.push(bus.v.r);
+      e.tick(0.3); log.push(bus.v.b); e.tick(0.3); log.push(bus.v.b);
+      const ok = JSON.stringify(log) === JSON.stringify([0, 1, 21, 21, true, 0, 5, true, false]) && TriggerEngine.keyMatch('Ctrl+Shift+Z', 'z', { ctrl: true, shift: true }) && !TriggerEngine.keyMatch('Ctrl+Z', 'z', {}) && TriggerEngine.keyMatch('Space', ' ', { shift: true });
+      return { ok, detail: log }; }));
+    await test('trigger editor: max times, chance and match fields round-trip through save / load', () => p.evaluate(() => { const A = studioApp, M = A.model; const t = A.newTrigger('design', null, 'keyDown', []); t.maxTimes = 3; t.chance = 40; t.match = 'any'; t.conditions = [{ inputId: 'x', op: '==', value: 1 }];
+      const out = StudioModel.sanitizeTriggers([t])[0]; const sum = A.triggerSummary(t); return { ok: out.maxTimes === 3 && out.chance === 40 && out.match === 'any' && /40% chance/.test(sum) && /max 3×/.test(sum), detail: { out: [out.maxTimes, out.chance, out.match], sum } }; }));
   });
 
   // ------------------------------------------------------------------ developer handover (v3.35)

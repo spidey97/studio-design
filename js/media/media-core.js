@@ -189,6 +189,7 @@ const Media = {
   },
   /** CSS-filter style effects + pixel effects. fx: { brightness, contrast, saturate, hue, blur, grayscale, sepia, invert, posterize, threshold, tint, tintAmount, pixelate, vignette, sharpen, noise } */
   effects(frames, fx) {
+    const K = this.kern();
     const css = [];
     if (fx.brightness !== 100) css.push(`brightness(${fx.brightness}%)`);
     if (fx.contrast !== 100) css.push(`contrast(${fx.contrast}%)`);
@@ -211,15 +212,10 @@ const Media = {
       x.filter = 'none';
       if (fx.posterize || fx.threshold || (fx.tint && fx.tintAmount) || fx.noise || fx.sharpen) {
         const id = x.getImageData(0, 0, n.width, n.height), d = id.data;
-        if (fx.sharpen) this.convolve(id, [0, -1, 0, -1, 5, -1, 0, -1, 0], fx.sharpen / 100);
+        if (fx.sharpen) K.convolve(id, [0, -1, 0, -1, 5, -1, 0, -1, 0], fx.sharpen / 100);
         const levels = fx.posterize ? Math.max(2, fx.posterize) : 0;
         const t = fx.tint ? Utils.parseColor(fx.tint) : null, ta = (fx.tintAmount || 0) / 100;
-        for (let i = 0; i < d.length; i += 4) {
-          if (levels) for (let k = 0; k < 3; k++) d[i + k] = Math.round(Math.round((d[i + k] / 255) * (levels - 1)) / (levels - 1) * 255);
-          if (fx.threshold) { const l = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; const v = l >= fx.threshold ? 255 : 0; d[i] = d[i + 1] = d[i + 2] = v; }
-          if (t && ta) { d[i] += (t.r - d[i]) * ta; d[i + 1] += (t.g - d[i + 1]) * ta; d[i + 2] += (t.b - d[i + 2]) * ta; }
-          if (fx.noise) { const r = (Math.random() - 0.5) * fx.noise * 2.55; d[i] += r; d[i + 1] += r; d[i + 2] += r; }
-        }
+        if (levels || fx.threshold || (t && ta) || fx.noise) K.pixelFx(d, { levels, threshold: fx.threshold || 0, tint: t, tintAmount: ta, noise: fx.noise || 0 });
         x.putImageData(id, 0, 0);
       }
       if (fx.vignette) {
@@ -230,7 +226,8 @@ const Media = {
       return n;
     });
   },
-  convolve(id, k, amount) {
+  convolve(id, k, amount) { this.kern().convolve(id, k, amount); },
+  convolveJS(id, k, amount) {
     const { width: w, height: h, data: d } = id, src = new Uint8ClampedArray(d);
     for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
       for (let c = 0; c < 3; c++) {
@@ -287,13 +284,13 @@ const Media = {
   },
   /** Make a colour transparent (with fuzz), or flatten transparency onto a colour. */
   transparency(frames, { mode, color, fuzz }) {
-    const t = Utils.parseColor(color) || { r: 255, g: 255, b: 255 };
+    const t = Utils.parseColor(color) || { r: 255, g: 255, b: 255 }, K = this.kern();
     return this.map(frames, (c) => {
       const n = this.canvas(c.width, c.height), x = this.ctx(n);
       if (mode === 'flatten') { x.fillStyle = color; x.fillRect(0, 0, n.width, n.height); x.drawImage(c, 0, 0); return n; }
       x.drawImage(c, 0, 0);
       const id = x.getImageData(0, 0, n.width, n.height), d = id.data, lim = (fuzz / 100) * 441;
-      for (let i = 0; i < d.length; i += 4) if (Math.hypot(d[i] - t.r, d[i + 1] - t.g, d[i + 2] - t.b) <= lim) d[i + 3] = 0;
+      K.keyColor(d, t, lim);
       x.putImageData(id, 0, 0);
       return n;
     });
@@ -362,17 +359,19 @@ const Media = {
    * "lossy" posterises low bits before quantising — smaller files, more banding (approximation of gifsicle --lossy).
    */
   async encodeGIF(frames, opts = {}, progress = () => {}) {
-    const { GIFEncoder, quantize, applyPalette } = MediaLibs;
+    const K = this.kern();
+    if (K.name === 'js') return this.encodeGIFWith(MediaKernelsJS, frames, opts, progress);
+    try { return await this.encodeGIFWith(K, frames, opts, progress); } catch (err) { DSWasm.fail(err); return this.encodeGIFWith(MediaKernelsJS, frames, opts, progress); } // v3.39: Rust engine, JS fallback
+  },
+  async encodeGIFWith(K, frames, opts, progress) {
     const W = frames[0].canvas.width, H = frames[0].canvas.height;
     const colors = Utils.clamp(opts.colors || 256, 2, 256);
     const shift = opts.lossy ? Math.min(2, Math.floor(opts.lossy / 80)) : 0;
-    const prep = (d) => { if (shift) for (let i = 0; i < d.length; i += 4) { d[i] = (d[i] >> shift) << shift; d[i + 1] = (d[i + 1] >> shift) << shift; d[i + 2] = (d[i + 2] >> shift) << shift; } return d; };
-    const getData = (c) => { const t = this.canvas(W, H), x = this.ctx(t); x.drawImage(c, 0, 0, W, H); return prep(x.getImageData(0, 0, W, H).data); };
-    const hasAlphaIn = (d) => { for (let i = 3; i < d.length; i += 16) if (d[i] < 128) return true; return false; };
+    const getData = (c) => { const t = this.canvas(W, H), x = this.ctx(t); x.drawImage(c, 0, 0, W, H); const d = x.getImageData(0, 0, W, H).data; K.shiftBits(d, shift); return d; };
     let global = null;
     const datas = frames.map(f => getData(f.canvas));
-    if (opts.lossy) this.stabilize(datas, W, opts.lossy);
-    const realAlpha = datas.some(hasAlphaIn);
+    if (opts.lossy) K.stabilize(datas, W, opts.lossy);
+    const realAlpha = datas.some(d => K.hasAlpha(d));
     const optT = !!opts.optimizeTransparency && !realAlpha && frames.length > 1; // only safe for opaque sources
     const anyAlpha = optT || realAlpha;
     const format = anyAlpha ? 'rgba4444' : 'rgb565';
@@ -381,23 +380,19 @@ const Media = {
       const parts = datas.filter((_, i) => i % step === 0);
       const sample = new Uint8ClampedArray(parts.reduce((s, d) => s + d.length, 0));
       let o = 0; for (const d of parts) { sample.set(d, o); o += d.length; }
-      global = quantize(sample, anyAlpha ? colors - 1 : colors, { format, oneBitAlpha: true });
+      global = K.quantize(sample, anyAlpha ? colors - 1 : colors, { format, oneBitAlpha: true });
       if (anyAlpha && !global.some(p => p[3] === 0)) global.push([0, 0, 0, 0]);
     }
-    const gif = GIFEncoder();
+    const gif = K.GIFEncoder();
     let prev = null;
     const fuzz = ((opts.fuzz || 0) + (opts.lossy ? opts.lossy / 10 : 0)) * 4.41;
     for (let i = 0; i < frames.length; i++) {
       const d = datas[i];
-        if (optT && prev) {
-        // pixels unchanged since the previous frame become transparent (frame is drawn over the previous one)
-        for (let p = 0; p < d.length; p += 4) {
-          if (Math.abs(d[p] - prev[p]) + Math.abs(d[p + 1] - prev[p + 1]) + Math.abs(d[p + 2] - prev[p + 2]) <= fuzz) d[p + 3] = 0;
-          else { prev[p] = d[p]; prev[p + 1] = d[p + 1]; prev[p + 2] = d[p + 2]; }
-        }
-      } else prev = d.slice();
-      const palette = global || (() => { const p = quantize(d, anyAlpha ? colors - 1 : colors, { format, oneBitAlpha: true }); if (anyAlpha && !p.some(c => c[3] === 0)) p.push([0, 0, 0, 0]); return p; })();
-      const index = opts.dither ? this.ditherIndex(d, W, H, palette) : applyPalette(d, palette, format);
+      // pixels unchanged since the previous frame become transparent (frame is drawn over the previous one)
+      if (optT && prev) K.optTransparency(d, prev, fuzz);
+      else prev = d.slice();
+      const palette = global || (() => { const p = K.quantize(d, anyAlpha ? colors - 1 : colors, { format, oneBitAlpha: true }); if (anyAlpha && !p.some(c => c[3] === 0)) p.push([0, 0, 0, 0]); return p; })();
+      const index = opts.dither ? K.ditherIndex(d, W, H, palette) : K.applyPalette(d, palette, format);
       const ti = palette.findIndex(p => p.length > 3 && p[3] === 0);
       gif.writeFrame(index, W, H, {
         palette: (i === 0 || !global) ? palette : undefined, first: i === 0, delay: frames[i].delay,
@@ -532,12 +527,12 @@ const Media = {
   },
   /** Palette PNG (PNG-8) with optional dithering — the "lossy PNG" compression. */
   async encodePNG8(canvas, colors = 256, dither = true) {
-    const { quantize, applyPalette, zlibSync } = MediaLibs;
+    const { zlibSync } = MediaLibs, K = this.kern();
     const W = canvas.width, H = canvas.height;
     const d = this.ctx(canvas).getImageData(0, 0, W, H).data;
     let hasAlpha = false; for (let i = 3; i < d.length; i += 4) if (d[i] < 255) { hasAlpha = true; break; }
-    const palette = quantize(d, colors, { format: hasAlpha ? 'rgba4444' : 'rgb565', oneBitAlpha: false });
-    const index = dither && !hasAlpha ? this.ditherIndex(d, W, H, palette) : applyPalette(d, palette, hasAlpha ? 'rgba4444' : 'rgb565');
+    const palette = K.quantize(d, colors, { format: hasAlpha ? 'rgba4444' : 'rgb565', oneBitAlpha: false });
+    const index = dither && !hasAlpha ? K.ditherIndex(d, W, H, palette) : K.applyPalette(d, palette, hasAlpha ? 'rgba4444' : 'rgb565');
     const raw = new Uint8Array((W + 1) * H);
     for (let y = 0; y < H; y++) { raw[y * (W + 1)] = 0; raw.set(index.subarray(y * W, (y + 1) * W), y * (W + 1) + 1); }
     const idat = zlibSync(raw, { level: 9 });

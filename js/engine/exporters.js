@@ -414,6 +414,74 @@ const Exporters = {
   },
 
   // ======================================================================= Inspect snippets
+  /** v3.38: Rust — egui (0.29+) painter code for one layer, positioned from the parent's top-left `origin`. */
+  rustEgui(el, rx, ry, { fill, fillColor, fillAlpha, stroke, shadow }) {
+    const f = (n) => { const v = Utils.round(+n || 0, 2); return Number.isInteger(v) ? `${v}.0` : String(v); };
+    const op = el.opacity ?? 1;
+    const col = (c, a = 1) => { const k = Utils.parseColor(c || '#000') || { r: 0, g: 0, b: 0, a: 1 }; const al = Math.round(Math.max(0, Math.min(1, k.a * a * op)) * 255); return al >= 255 ? `egui::Color32::from_rgb(${Math.round(k.r)}, ${Math.round(k.g)}, ${Math.round(k.b)})` : `egui::Color32::from_rgba_unmultiplied(${Math.round(k.r)}, ${Math.round(k.g)}, ${Math.round(k.b)}, ${al})`; };
+    const id = (Utils.slug(el.name || 'layer').replace(/-/g, '_').replace(/^([0-9])/, '_$1') || 'layer');
+    const L = [`// ${el.name} · egui 0.29+ (painter = ui.painter(), origin = parent's top-left)`, `let ${id}_rect = egui::Rect::from_min_size(origin + egui::vec2(${f(rx)}, ${f(ry)}), egui::vec2(${f(el.width)}, ${f(el.height)}));`];
+    const notes = [];
+    if (el.rotation) notes.push(`rotated ${Utils.round(el.rotation, 2)}° — rotate the shape's vertices or use an egui::Mesh`);
+    if (fill && fill.type !== 'solid') notes.push(`${fill.type} gradient — first stop used; build an egui::Mesh with per-vertex colours for the full gradient`);
+    if (el.type === 'text') {
+      const al = el.textAlign === 'center' ? ['CENTER_TOP', `${id}_rect.center_top()`] : el.textAlign === 'right' ? ['RIGHT_TOP', `${id}_rect.right_top()`] : ['LEFT_TOP', `${id}_rect.left_top()`];
+      const fam = /mono|code|courier/i.test(el.fontFamily || '') ? 'monospace' : 'proportional';
+      L.push(`painter.text(`, `    ${al[1]},`, `    egui::Align2::${al[0]},`, `    ${JSON.stringify(el.text || '')},`, `    egui::FontId::${fam}(${f(el.fontSize || 14)}),`, `    ${col(fillColor || '#000000', fillAlpha)},`, `);`);
+      if ((el.fontWeight || 400) >= 600) notes.push(`weight ${el.fontWeight} — register a bold font in egui::FontDefinitions`);
+      if (el.letterSpacing) notes.push(`letter spacing ${f(el.letterSpacing)}px — use a LayoutJob with TextFormat { extra_letter_spacing }`);
+    } else {
+      const rad = el.type === 'ellipse' ? null : Math.max(0, +el.cornerRadius || 0);
+      if (shadow) L.push(`painter.add(egui::epaint::Shadow { offset: egui::vec2(${f(shadow.x)}, ${f(shadow.y)}), blur: ${f(shadow.blur)}, spread: ${f(shadow.spread || 0)}, color: ${col(shadow.color, 1)} }.as_shape(${id}_rect, egui::Rounding::same(${f(rad || 0)})));`);
+      const fc = fillColor ? col(fillColor, fillAlpha) : 'egui::Color32::TRANSPARENT';
+      const st = stroke ? `egui::Stroke::new(${f(stroke.width)}, ${col(stroke.color)})` : 'egui::Stroke::NONE';
+      if (el.type === 'ellipse') {
+        if (Math.abs(el.width - el.height) < 0.01) L.push(`painter.circle(${id}_rect.center(), ${f(el.width / 2)}, ${fc}, ${st});`);
+        else L.push(`painter.add(egui::Shape::ellipse_filled(${id}_rect.center(), egui::vec2(${f(el.width / 2)}, ${f(el.height / 2)}), ${fc}));`, ...(stroke ? [`painter.add(egui::Shape::ellipse_stroke(${id}_rect.center(), egui::vec2(${f(el.width / 2)}, ${f(el.height / 2)}), ${st}));`] : []));
+      } else if (el.type === 'image') {
+        L.push(`// let texture = ctx.load_texture("${id}", color_image, egui::TextureOptions::LINEAR);`, `painter.image(texture.id(), ${id}_rect, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);`);
+      } else {
+        L.push(`painter.rect(${id}_rect, egui::Rounding::same(${f(rad)}), ${fc}, ${st});`);
+      }
+      if (el.type === 'frame' && el.clipContent !== false) L.push(`let ${id}_painter = painter.with_clip_rect(${id}_rect); // children draw with this`);
+    }
+    if (notes.length) L.push(...notes.map(n => `// note: ${n}`));
+    return L.join('\n');
+  },
+  /** v3.38: Rust — Bevy (0.15+) spawn code for one 3D object definition. */
+  rustBevy(def) {
+    if (!def) return '// Select a 3D object';
+    const f = (n) => { const v = Utils.round(+n || 0, 3); return Number.isInteger(v) ? `${v}.0` : String(v); };
+    const srgb = (c) => { const k = Utils.parseColor(c || '#ffffff') || { r: 255, g: 255, b: 255 }; return `Color::srgb(${f(k.r / 255)}, ${f(k.g / 255)}, ${f(k.b / 255)})`; };
+    const deg = (d) => `${f(d)}_f32.to_radians()`;
+    const tf = `Transform::from_xyz(${f(def.px)}, ${f(def.py)}, ${f(def.pz)})${def.rx || def.ry || def.rz ? `\n        .with_rotation(Quat::from_euler(EulerRot::XYZ, ${deg(def.rx)}, ${deg(def.ry)}, ${deg(def.rz)}))` : ''}${def.sx !== 1 || def.sy !== 1 || def.sz !== 1 ? `\n        .with_scale(Vec3::new(${f(def.sx)}, ${f(def.sy)}, ${f(def.sz)}))` : ''}`;
+    const head = `// ${def.name} · Bevy 0.15+ — inside a startup system:\n// fn setup(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>)`;
+    const l = def.light;
+    if (l) {
+      const sh = l.castShadow ? '\n        shadows_enabled: true,' : '';
+      const kinds = {
+        dirLight: `DirectionalLight {\n        color: ${srgb(l.color)},\n        illuminance: ${f((l.intensity || 1) * 4000)},${sh}\n        ..default()\n    }`,
+        pointLight: `PointLight {\n        color: ${srgb(l.color)},\n        intensity: ${f((l.intensity || 1) * 80000)}, // lumens (approx.)${l.distance ? `\n        range: ${f(l.distance)},` : ''}${sh}\n        ..default()\n    }`,
+        spotLight: `SpotLight {\n        color: ${srgb(l.color)},\n        intensity: ${f((l.intensity || 1) * 40000)},\n        outer_angle: ${deg(l.angle || 30)},\n        inner_angle: ${deg((l.angle || 30) * (1 - (l.penumbra || 0)))},${sh}\n        ..default()\n    }`
+      };
+      if (def.type === 'ambLight' || def.type === 'hemiLight') return `${head}\ncommands.insert_resource(AmbientLight {\n    color: ${srgb(l.color)},\n    brightness: ${f((l.intensity || 0.4) * 500)},\n});`;
+      return `${head}\ncommands.spawn((\n    ${kinds[def.type] || kinds.pointLight},\n    ${tf},\n    Name::new(${JSON.stringify(def.name)}),\n));`;
+    }
+    const g = def.geo || {};
+    const mesh = {
+      box: `Cuboid::new(${f(g.w ?? 1)}, ${f(g.h ?? 1)}, ${f(g.d ?? 1)})`, sphere: `Sphere::new(${f(g.r ?? 0.5)}).mesh().uv(48, 32)`,
+      cylinder: `Cylinder::new(${f(((g.rt ?? 0.5) + (g.rb ?? 0.5)) / 2)}, ${f(g.h ?? 1)})`, cone: `Cone { radius: ${f(g.r ?? 0.5)}, height: ${f(g.h ?? 1)} }`,
+      torus: `Torus::new(${f(Math.max(0, (g.r ?? 0.5) - (g.t ?? 0.15)))}, ${f((g.r ?? 0.5) + (g.t ?? 0.15))})`, capsule: `Capsule3d::new(${f(g.r ?? 0.3)}, ${f(g.l ?? 0.6)})`,
+      plane: `Plane3d::default().mesh().size(${f(g.w ?? 1)}, ${f(g.h ?? 1)})`, icosa: `Sphere::new(${f(g.r ?? 0.5)}).mesh().ico(${Math.max(0, Math.min(5, g.detail ?? 0))}).unwrap()`
+    }[def.type];
+    const m = def.mat || {};
+    const mat = `StandardMaterial {\n        base_color: ${srgb(m.color)}${(m.opacity ?? 1) < 1 ? `.with_alpha(${f(m.opacity)})` : ''},\n        metallic: ${f(m.metalness ?? 0)},\n        perceptual_roughness: ${f(m.roughness ?? 0.5)},${m.emissive && m.emissive !== '#000000' ? `\n        emissive: ${srgb(m.emissive)}.into(),` : ''}${(m.opacity ?? 1) < 1 ? '\n        alpha_mode: AlphaMode::Blend,' : ''}${m.type === 'glass' ? `\n        specular_transmission: ${f(m.transmission ?? 0.9)},\n        ior: ${f(m.ior ?? 1.45)},` : ''}${m.type === 'basic' ? '\n        unlit: true,' : ''}\n        ..default()\n    }`;
+    if (!mesh) {
+      const why = def.type === 'model' ? 'a model: load it with asset_server.load(GltfAssetLabel::Scene(0).from_asset("model.glb")) and spawn SceneRoot(handle)' : def.type === 'text' ? '3D text: use a text-mesh crate (e.g. meshtext) or bake it to a .glb' : def.type === 'extrude' ? 'an extruded vector: export it as GLB (3D › Export) and load it as a scene' : def.type === 'knot' ? 'a torus knot: no built-in Bevy primitive — export it as GLB' : 'a group';
+      return `${head}\n// "${def.name}" is ${why}\ncommands.spawn((\n    ${tf},\n    Name::new(${JSON.stringify(def.name)}),\n));`;
+    }
+    return `${head}\ncommands.spawn((\n    Mesh3d(meshes.add(${mesh})),\n    MeshMaterial3d(materials.add(${mat})),\n    ${tf},\n    Name::new(${JSON.stringify(def.name)}),\n));`;
+  },
   inspect(model, el) {
     const parent = model.parentOf(el);
     const decls = this.cssDecls(el, parent || { x: 0, y: 0, type: 'page' }, {});
@@ -486,6 +554,8 @@ const Exporters = {
       flutter = `Positioned(\n  left: ${f(rx)},\n  top: ${f(ry)},\n  child: ${el.opacity < 1 ? `Opacity(\n    opacity: ${r2(el.opacity)},\n    child: ` : ''}Container(\n    width: ${f(el.width)},\n    height: ${f(el.height)},\n    decoration: BoxDecoration(\n${deco.map(x => `      ${x},`).join('\n')}\n    ),\n  )${el.opacity < 1 ? ',\n  )' : ''},\n)`;
     }
 
+    const rust = this.rustEgui(el, rx, ry, { fill, fillColor, fillAlpha, stroke, shadow });
+
     const table = [
       ['Name', el.name], ['Type', el.type],
       ['Position (X, Y)', `${f(rx)}px, ${f(ry)}px${parent ? ` (in ${parent.name})` : ''}`],
@@ -499,7 +569,7 @@ const Exporters = {
     ];
     if (el.type === 'text') table.push(['Font', `${el.fontFamily.split(',')[0]} ${el.fontWeight} / ${el.fontSize}px`], ['Line Height', el.lineHeight ? `${el.lineHeight}px` : 'Auto'], ['Letter Spacing', `${el.letterSpacing || 0}px`]);
     for (const e of el.effects.filter(e => e.visible !== false)) table.push([e.type.replace(/([A-Z])/g, ' $1').replace(/^./, s => s.toUpperCase()), e.type.endsWith('Blur') ? `${f(e.blur)}px` : `${f(e.x)}, ${f(e.y)}, blur ${f(e.blur)}, ${Utils.rgba(e.color)}`]);
-    return { css, react, swift, kotlin, flutter, table };
+    return { css, react, swift, kotlin, flutter, rust, table };
   },
   swiftWeight(w) { return ({ 100: '.ultraLight', 200: '.thin', 300: '.light', 400: '.regular', 500: '.medium', 600: '.semibold', 700: '.bold', 800: '.heavy', 900: '.black' })[Utils.clamp(Math.round(w / 100) * 100, 100, 900)]; },
 

@@ -10,6 +10,58 @@ Each change has an ID (`DS-<version>-NN`) so issues can be sorted, referenced an
 
 ---
 
+## 3.41.0 — 2026-12-18 · Native Rust GIF export in the desktop app
+
+| ID | Tag | Change |
+|---|---|---|
+| DS-3.41.0-01 | NEW | **Heavy jobs in native Rust.** In the desktop app, GIF export runs as native Rust (`encode_gif_native`) instead of in the page. The per-frame colour work (palettes, dithering, palette mapping) runs on all CPU cores, off the interface thread, so the app stays responsive while it works. |
+| DS-3.41.0-02 | NEW | **One GIF pipeline in Rust** (`rust/ds-core/src/pipeline.rs`), a port of the export steps, shared by the desktop app (native, multi-core) and the browser (WebAssembly, `DSWasm.encodeGIF`). |
+| DS-3.41.0-03 | NEW | **Identical files.** JavaScript, WebAssembly and native output are byte-for-byte the same in 18 option sets (sizes up to 480×270×16, alpha, dither, local palettes, transparency optimisation, lossy). Measured on 480×270×16 vs JavaScript: native 5–19× faster, WebAssembly 4–10× faster. The native figures are from a 2-core machine and scale with cores. |
+| DS-3.41.0-04 | NEW | **Safe fallback.** If the native export fails or the frames total more than 600 MB, the in-page engine is used. Settings › Media engine off = JavaScript everywhere. |
+| DS-3.41.0-05 | NEW | **Tests:** `node tests/rust-native-parity.js` (whole-GIF parity JS = WebAssembly = native, with timings). Two Rust unit tests check that output is valid, deterministic across threads, and empty for empty input. The desktop self-test compares native vs JavaScript GIFs inside the real app (4 option sets plus a 640×360×12 benchmark, all identical). |
+
+---
+
+## 3.40.0 — 2026-12-18 · Desktop app (Tauri / Rust)
+
+| ID | Tag | Change |
+|---|---|---|
+| DS-3.40.0-01 | NEW | **Desktop app.** `desktop/` wraps the single-file app in a Rust (Tauri 2) shell using the system web view: native window (1440×900, min 1024×680), app icon from the brand mark, offline. The Linux build is 5.7 MB; Windows ships as `.msi` and `.exe` installers. Build: `cd desktop && npm install && npm run build` (see `desktop/README.md`). |
+| DS-3.40.0-02 | NEW | **Native Save as.** In the desktop app, every export / package / project download opens the native Save dialog and writes the file directly (`save_file` command; the file name is sanitised in Rust; cancelling is silent; any failure falls back to the normal download). |
+| DS-3.40.0-03 | NEW | **Security.** Only the core APIs and the save dialog are allowed (`capabilities/default.json`). The desktop page keeps the app's own security policy, adding only Tauri's IPC to `connect-src`. Drag-and-drop stays with the app (`dragDropEnabled: false`). |
+| DS-3.40.0-04 | NEW | **GitHub Actions › Desktop app** (manual run) builds Windows, macOS and Linux installers as artifacts, with a read-only token and nothing published. |
+| DS-3.40.0-05 | NEW | **Tests.** A Rust unit test covers file-name sanitising. The debug-build self-test (`DS_SELFTEST=1`) checks inside the real desktop window that the bridge, Rust engine, GIF export, 2D/3D switch and 3D WebGL all work. It passed on Linux (WebKitGTK). About › diagnostics shows *App: desktop / browser*. |
+
+---
+
+## 3.39.0 — 2026-12-18 · Rust engine (WebAssembly)
+
+| ID | Tag | Change |
+|---|---|---|
+| DS-3.39.0-01 | NEW | **Rust engine.** The heavy Media work is now written in Rust (`rust/ds-core`) and compiled to WebAssembly: colour reduction (PnnQuant), palette mapping, Floyd–Steinberg dithering, the GIF writer + LZW compression, lossy stabilise, transparency optimisation, posterise / threshold / tint / noise, sharpen and colour key. Used by GIF export, PNG-8, Media effects and Make transparent. The module is ~37 KB, embedded in the app (`js/media/media-wasm-bin.js`), so it stays one file and works offline. |
+| DS-3.39.0-02 | NEW | **Same results, faster.** Every Rust kernel matches the JavaScript it replaces byte for byte (321 parity checks incl. whole GIF files; noise differs only in its random numbers). Measured: colour reduction 9×, effects pass 6×, sharpen 3.5×, dithering 3.4×, colour key 30×, GIF export 2–5× (node, 1280×720 / 480×270 test media; browser GIF with dithering 2×). |
+| DS-3.39.0-03 | NEW | **Safe fallback.** If WebAssembly is blocked or a kernel fails, that call is redone in JavaScript and the export still completes; the engine restarts on next use (stops retrying after 3 failures). **Settings › Media engine** switches it off / on and shows its status; About › diagnostics lists the engine in use. |
+| DS-3.39.0-04 | CHG | Security policy: `script-src` adds `'wasm-unsafe-eval'`, which allows compiling WebAssembly only (JavaScript `eval` stays blocked); the release build keeps it next to the script hashes. |
+| DS-3.39.0-05 | NEW | **Build:** `node tools/build-wasm.mjs` (needs `rustup target add wasm32-unknown-unknown`) rebuilds the engine and regenerates the embedded module. No Rust toolchain is needed to run the app. |
+| DS-3.39.0-07 | FIX | Pressing a 3D ruler while the 3D engine was still starting threw an error (found by the monkey test); it is now ignored until the engine is ready. |
+| DS-3.39.0-06 | NEW | **QA:** new `rust` suite (7 tests: engine active under the CSP, GIF byte-identity for 5 option sets, PNG-8 / effects / colour key identity, crash fallback, Settings switch, speed) and `tests/rust-parity.js` (321 kernel parity checks + benchmarks, runs in Node). |
+
+---
+
+## 3.38.0 — 2026-12-18 · 3D inside Design, stronger triggers, Rust code
+
+| ID | Tag | Change |
+|---|---|---|
+| DS-3.38.0-01 | CHG | **3D is part of Design.** The separate 3D tab is removed. A **2D \| 3D** switch next to Edit / Animate opens the 3D scene in the same place, with the same top bar, Edit / Animate, timeline, triggers and links; the Design tab stays selected. Coming back from Media or Handover reopens the view you left. Shortcuts unchanged: Ctrl+Alt+1 = 2D, Ctrl+Alt+3 = 3D. Code: `js/space3d/merge3d.js`. |
+| DS-3.38.0-02 | NEW | **3D object tool in the 2D tool palette** (cube icon). Pick Box, Sphere, Cylinder, Cone, Torus, Knot, Capsule, Icosahedron or 3D text: it is added to the 3D scene and placed on the 2D canvas as a linked layer without leaving 2D (adjust it in place with the 3D object card or double-click). Also: Import 3D model…, Open the 3D scene. |
+| DS-3.38.0-03 | NEW | **View & tools card** at the top of the 3D panel: view presets (¾ Persp, Front, Back, Left, Right, Top, Bottom; Numpad 1 / 3 / 7 / 5, Shift = opposite side), **tone mapping** (Filmic ACES, AgX, Neutral, Linear, None; also used by exports), **snap steps** for move / rotate / scale (the Snap button uses them), and *Place on 2D canvas* / *Go to 2D*. |
+| DS-3.38.0-04 | NEW | **Rust code in the side panel.** Inspect gets **Rust (egui)** painter code for every layer (rect, ellipse, text, image, frame clip, shadow, stroke; notes for rotation and gradients), with Copy. Handover's code picker adds Rust (egui). The 3D panel gets **Code · Rust (Bevy)** for the selected object or light (mesh, PBR material, transform, lights, ambient), with Copy. |
+| DS-3.38.0-05 | NEW | **Trigger options.** New events: *No activity for… (idle)*, *Animation starts*, and **key combos** for Key down / up (press Ctrl+S, Ctrl+Shift+Z… in the key field; plain keys work as before). New actions: *Random number*, *Stop all animations*, *Turn a trigger on / off* (disabled triggers can now be switched on at run time), *Reset “once” / max-times counters*, *Vibrate (phones)*. Each trigger gains **Max times**, **Chance %** and, with two or more conditions, **all / any** matching. Summaries show them; save / load keeps them; exported players support them. |
+| DS-3.38.0-06 | CHG | Top bar fits from 1024 px with the new switch: below 1366 px the section tabs and project title are tighter; below 1100 px the zoom − / + buttons hide (Ctrl+− / Ctrl++ and the % menu still zoom). |
+| DS-3.38.0-07 | NEW | **QA:** new `merge3d` suite (9 tests): switch and tab state, return-to-last-view, view presets / tone mapping / snap steps, Bevy code, 3D object tool, Inspect + Handover Rust, trigger engine (combos, max times, chance, any-of, on/off, random, idle), save / load of the new trigger fields. |
+
+---
+
 ## 3.37.0 — 2026-11-18 · Import anything, code to design
 
 | ID | Tag | Change |

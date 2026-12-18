@@ -54,3 +54,11 @@ docs/BRAND.html
 docs/DesignStudio-Brand-Book.pdf
 tools/render-brand.mjs
 Motion graphics/
+
+# Rust engine build output
+rust/**/target/
+# Desktop app build output
+desktop/node_modules/
+desktop/dist/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/

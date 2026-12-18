@@ -212,7 +212,7 @@ const PanelsMixin = {
     }));
 
     // Inspect copy buttons
-    ['css', 'react', 'swift', 'kotlin', 'flutter'].forEach(lang => {
+    ['css', 'react', 'swift', 'kotlin', 'flutter', 'rust'].forEach(lang => {
       $(`btn-copy-${lang}`).addEventListener('click', async () => {
         const ok = await Utils.copyText($(`inspect-${lang}-code`).textContent);
         Utils.toast(ok ? `${lang === 'css' ? 'CSS' : lang[0].toUpperCase() + lang.slice(1)} copied` : 'Clipboard unavailable', ok ? '📋' : '⚠️');
@@ -844,7 +844,7 @@ const PanelsMixin = {
     const tbody = document.querySelector('#inspect-props-table tbody');
     if (!el) {
       $('inspect-css-code').textContent = '/* Select a layer */';
-      ['react', 'swift', 'kotlin', 'flutter'].forEach(k => { $(`inspect-${k}-code`).textContent = '// Select a layer'; });
+      ['react', 'swift', 'kotlin', 'flutter', 'rust'].forEach(k => { $(`inspect-${k}-code`).textContent = '// Select a layer'; });
       tbody.innerHTML = '<tr><td colspan="2">No selection</td></tr>';
       return;
     }
@@ -854,6 +854,7 @@ const PanelsMixin = {
     $('inspect-swift-code').textContent = out.swift;
     $('inspect-kotlin-code').textContent = out.kotlin;
     $('inspect-flutter-code').textContent = out.flutter;
+    $('inspect-rust-code').textContent = out.rust;
     tbody.innerHTML = '';
     for (const [k, v] of out.table) {
       const tr = document.createElement('tr');

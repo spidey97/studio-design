@@ -271,7 +271,7 @@ const Scene3DCore = {
   /** Renderer / scene settings shared by editor and viewer. */
   applySettings(L, renderer, scene, s, env) {
     const T = L.THREE;
-    renderer.toneMapping = T.ACESFilmicToneMapping;
+    renderer.toneMapping = ({ agx: T.AgXToneMapping, neutral: T.NeutralToneMapping, linear: T.LinearToneMapping, none: T.NoToneMapping })[s.toneMapping] ?? T.ACESFilmicToneMapping; // v3.38: tone mapping choice
     renderer.toneMappingExposure = s.exposure ?? 1;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = T.PCFSoftShadowMap;

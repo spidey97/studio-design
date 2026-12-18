@@ -87,7 +87,7 @@ const Guides3DMixin = {
   },
   /** Drag from a ruler: top ruler → guide across the left (vertical) axis, left ruler → across the top axis. */
   g3Drag(e, from) {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || !this.s3?.ready || !this.s3.camera) return; // v3.39 fix: ruler pressed while the 3D engine is still starting
     e.preventDefault(); e.stopPropagation();
     const ax = this.g3Axes(), axis = from === 'top' ? ax.left : ax.top, list = this.g3List();
     const g = { id: Utils.uid('g3'), axis, pos: 0 }, view = document.getElementById('s3-view');

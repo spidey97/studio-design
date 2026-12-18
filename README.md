@@ -21,7 +21,9 @@ Clone the repo and open `index.html` in Chrome / Edge. No build step, no server,
 | `js/engine/` | `renderer` (canvas) · `exporters` (SVG, code, tokens, Lottie, SVG import) · `statemachine` · `scene3d-core` (shared 3D builder, also embedded in exports) · `interactive-export` |
 | `js/design/` | `app` (controller: tools, selection, commands, keyboard, files) · `panels` · `layers` · `timeline` · `animate` · `triggers` · `components` · `prototype` / `protoflow` · `designsystem` · `guides` · `frames` · `arrows` · `export-ui` · `autosave` · `polish` (dialogs, toasts, welcome) |
 | `js/media/` | `media-core` (decoders, ops, encoders) · `media-ui` · `media-guides` |
-| `js/space3d/` | `space3d` (3D section) · `timeline3d` (dope sheet) · `guides3d` · `link3d-edit` (adjust linked 3D in Design) |
+| `js/media/media-wasm*.js` · `rust/ds-core/` | Rust engine (WebAssembly) for heavy Media work — rebuild with `node tools/build-wasm.mjs` |
+| `desktop/` | Desktop app (Tauri 2, Rust) — see `desktop/README.md` |
+| `js/space3d/` | `space3d` (3D view) · `timeline3d` (dope sheet) · `guides3d` · `link3d-edit` (adjust linked 3D in Design) · `merge3d` (3D inside Design: 2D/3D switch, View & tools, Rust/Bevy code) |
 | `js/shell/` | `icons` · `sections` · `ui-shell` (shared top bar, movable dialogs) · `comments-sections` · `links` (cross-tab links) · `touch` · `brand` (logo, splash, About, tour, shortcuts) |
 | `js/ai/` | `ai-core` · `ai-ui` · `mcp-host` (bridge client) |
 | `js/vendor/` | three.js bundle (loaded on first 3D use), media libraries |

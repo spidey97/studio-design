@@ -1,0 +1,48 @@
+# DesignStudio desktop app — builds Windows (.msi + .exe), macOS (.dmg) and Linux (.deb + .AppImage) installers.
+# Runs from GitHub › Actions › "Desktop app" › Run workflow, or on a push to a `desktop-build/**` branch.
+# Installers are attached to the run as artifacts (nothing is published). Read-only token.
+name: Desktop app
+on:
+  workflow_dispatch:
+  push:
+    branches: ['desktop-build/**']
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+          - os: macos-latest
+          - os: ubuntu-22.04
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+      - name: Rust engine (WebAssembly)
+        run: node tools/build-wasm.mjs
+      - name: Tauri CLI
+        working-directory: desktop
+        run: npm install
+      - name: Build installers
+        run: node tools/build-desktop.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DesignStudio-${{ runner.os }}
+          path: |
+            desktop/src-tauri/target/release/bundle/msi/*.msi
+            desktop/src-tauri/target/release/bundle/nsis/*.exe
+            desktop/src-tauri/target/release/bundle/dmg/*.dmg
+            desktop/src-tauri/target/release/bundle/deb/*.deb
+            desktop/src-tauri/target/release/bundle/appimage/*.AppImage
+          if-no-files-found: ignore

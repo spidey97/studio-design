@@ -1047,8 +1047,8 @@ const Space3DMixin = {
   if (engine) {
     for (const id of engine.listens()) listened.add(id);
     canvas.addEventListener('pointerleave', () => engine.pointerLeave());
-    window.addEventListener('keydown', (e) => engine.key('down', e.key));
-    window.addEventListener('keyup', (e) => engine.key('up', e.key));
+    window.addEventListener('keydown', (e) => engine.key('down', e.key, { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey, alt: e.altKey }));
+    window.addEventListener('keyup', (e) => engine.key('up', e.key, { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey, alt: e.altKey }));
     if (data.triggers.some(t => t.event.type === 'scroll')) {
       if (controls) controls.enableZoom = false;
       let sp = 0;
