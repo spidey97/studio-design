@@ -74,12 +74,14 @@ jobs:
           TAG="${GITHUB_REF_NAME#release/}"; V="${TAG#v}"
           APPV=$(sed -n "s/.*APP_VERSION = '\(.*\)'.*/\1/p" js/core/version.js)
           [ "$V" = "$APPV" ] || { echo "Branch $GITHUB_REF_NAME does not match APP_VERSION $APPV"; exit 1; }
-          cp "release/DesignStudio-$V.html" "dist/DesignStudio-$V.html"
+          mkdir -p out; find dist -type f \( -name '*.exe' -o -name '*.msi' -o -name '*.dmg' -o -name '*.deb' -o -name '*.AppImage' \) -exec cp {} out/ \;
+          cp "release/DesignStudio-$V.html" "out/DesignStudio-$V.html"
           {
             echo "## Download"
             echo
             echo "- **Windows:** \`DesignStudio_${V}_x64-setup.exe\` (or the \`.msi\`). Windows may say *protected your PC*: the installer is not code-signed yet, so choose **More info › Run anyway**."
-            echo "- **macOS:** \`.dmg\` · **Linux:** \`.AppImage\` or \`.deb\`"
+            if ls out/*.dmg >/dev/null 2>&1; then echo "- **macOS:** \`.dmg\`"; fi
+            echo "- **Linux:** \`.AppImage\` or \`.deb\`"
             echo "- **No install:** \`DesignStudio-${V}.html\`: open it in Chrome or Edge."
             echo
             echo "Free for personal, study and non-profit use (PolyForm Noncommercial 1.0.0). Projects stay on your computer."
@@ -88,5 +90,7 @@ jobs:
             echo
             awk -v v="$V" 'index($0, "## " v " ")==1 {f=1; next} /^## / {if (f) exit} f' CHANGELOG.md
           } > notes.md
-          ls -la dist
-          gh release create "$TAG" --target "$GITHUB_SHA" --title "DesignStudio $V" --notes-file notes.md dist/*
+          ls -la out
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "DesignStudio $V" --notes-file notes.md
+          gh release edit "$TAG" --title "DesignStudio $V" --notes-file notes.md --draft=false --latest
+          gh release upload "$TAG" out/* --clobber
