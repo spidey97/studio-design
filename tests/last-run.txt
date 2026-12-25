@@ -1,3 +1,5 @@
-Source (v3.36.0): 182/182 tests pass in 24 suites
-Release (DesignStudio-3.36.0.html, single file): 182/182 tests pass
-2026-11-08 (free on GitHub: PolyForm Noncommercial 1.0.0; payment plans removed)
+Source (v3.44.0): 221/221 tests pass in 28 suites (Chromium)
+Release (DesignStudio-3.44.0.html, single file): 221/221 tests pass
+Click audit (tests/click-audit.js): ~600 clickables in 16 app states, 0 errors, 0 unlabeled / empty icons
+Rust parity: 321/321 kernel checks; whole GIF JS = WebAssembly = native 18/18
+2026-12-25 (click audit)

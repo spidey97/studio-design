@@ -143,8 +143,8 @@ const InteractiveExport = {
   canvas.addEventListener('pointerup', (e) => { const w = toWorld(e), ids = hit(w); const c = ids.filter(i => down.includes(i)); runtimes.forEach(rt => { rt.pointer('pointerUp', ids); if (c.length) rt.pointer('click', c); }); if (engine) engine.pointerUp(ids, w.x, w.y); });
   if (engine) {
     window.addEventListener('pointermove', (e) => { const w = toWorld(e); engine.pointerMove(hit(w), w.x, w.y, e.clientX / innerWidth, e.clientY / innerHeight); });
-    window.addEventListener('keydown', (e) => engine.key('down', e.key));
-    window.addEventListener('keyup', (e) => engine.key('up', e.key));
+    window.addEventListener('keydown', (e) => engine.key('down', e.key, { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey, alt: e.altKey }));
+    window.addEventListener('keyup', (e) => engine.key('up', e.key, { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey, alt: e.altKey }));
     let sp = 0;
     window.addEventListener('wheel', (e) => { sp = Math.max(0, Math.min(100, sp + e.deltaY * 0.05)); engine.scroll(sp); }, { passive: true });
     engine.start(roots.filter(r => r.type === 'frame').map(r => r.id));

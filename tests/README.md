@@ -24,6 +24,11 @@ node qa.js --browser=webkit       # WebKit (Safari engine)
 | media | open image, resize + undo, compressor, rulers/guides/grid, top-bar zoom, Edit/Animate, GIF export |
 | 3d | all primitives, inspector + undo, keyframes/playback, dope-sheet copy/paste/easing, guides, GLB, viewer HTML (runs it) |
 | links | 3D → Design with auto-refresh, adjust in Design, Design → 3D texture, Links panel, unlink |
+| click audit | `node click-audit.js` — clicks every button / tab / menu item / select in 16 app states on a fresh app; reports errors, dead clicks and unlabeled icons (≈ 10 min) |
+| fixes343 | (v3.43) Rust screen export, project name width, health spike vs sustained load |
+| shadow | (v3.42) drop shadows by pixel: offset, translucent fills, image / PNG shadows, spread ±, text, effect type switch |
+| rust | (v3.39) Rust engine: active under the CSP, GIF / PNG-8 / effects / colour key identical to JavaScript, crash fallback, Settings switch, speed. Kernel parity + benchmarks: `node rust-parity.js`; whole GIF JS = WebAssembly = native: `node rust-native-parity.js` |
+| merge3d | (v3.38) 3D inside Design: 2D/3D switch, View & tools, Bevy + egui Rust code, 3D object tool, new trigger options |
 | comments | comment mode in Design, Media and 3D |
 | touch | (Chromium) real multi-touch via DevTools: tap select, one-finger drag, two-finger pinch-zoom/pan, long-press menu, finger-sized handles, pen drawing, palm rejection, 3D touch orbit |
 | compat | Safari/Firefox code paths forced in Chromium: canvas-filter polyfill (blur, colour), shadows/blur, manual letter-spacing, Media effects |

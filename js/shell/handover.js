@@ -35,7 +35,7 @@ const HandoverMixin = {
       const b = document.createElement('button'); b.id = 'ho-commit'; b.type = 'button'; b.className = 'ho-commit'; b.hidden = true;
       b.title = 'Freeze the selected design as a new version for developers (Ctrl+Alt+Enter)';
       b.innerHTML = '<span class="ho-commit-i" aria-hidden="true">⇪</span><span class="ho-commit-t">Commit</span><span class="ho-commit-n"></span>';
-      b.addEventListener('click', () => this.hoCommitDialog());
+      b.addEventListener('click', () => { if (b.classList.contains('is-empty')) { Utils.toast('Select the screens to hand over first (Ctrl+A selects everything)', 'ℹ️'); return; } this.hoCommitDialog(); });
       play.before(b); // top bar, left of Play, so Play and Export never move when it appears
     }
     if (this.commands) { this.commands.handoverCommit = { run: () => this.hoCommitDialog() }; this.commands.handover = { run: () => this.setSection('handover') }; }
@@ -54,8 +54,11 @@ const HandoverMixin = {
   },
   hoSyncButton() {
     const b = document.getElementById('ho-commit'); if (!b || !this.model) return;
-    const n = this.section === 'design' && this.uiMode !== 'animate' && !this.previewing ? this.hoRoots().length : 0;
-    b.hidden = !n;
+    const show = this.section === 'design' && this.uiMode !== 'animate' && !this.previewing;
+    const n = show ? this.hoRoots().length : 0;
+    b.hidden = !show; // v3.43: always visible in Design; greyed until something is selected
+    b.classList.toggle('is-empty', !n); b.setAttribute('aria-disabled', String(!n));
+    b.title = n ? 'Freeze the selected design as a new version for developers (Ctrl+Alt+Enter)' : 'Select the screens to hand over (Ctrl+A for all), then Commit';
     if (n) { const all = n === this.model.roots().length; b.querySelector('.ho-commit-n').textContent = all ? 'all' : String(n); b.setAttribute('aria-label', `Commit ${all ? 'the whole page' : `${n} screen${n === 1 ? '' : 's'}`} to Developer Handover`); b.querySelector('.ho-commit-n').title = `${n} screen${n === 1 ? '' : 's'}`; }
   },
 
@@ -265,7 +268,7 @@ const HandoverMixin = {
       const r = (v) => Math.round(v * 100) / 100;
       const sp = (b) => `L ${r(a.x - b.x)} · T ${r(a.y - b.y)} · R ${r(b.x + b.w - a.x - a.w)} · B ${r(b.y + b.h - a.y - a.h)}`;
       const fills = (el.fills || []).filter(f => f.visible !== false);
-      const tab = this.ho.tab, code = { css: ins.css, react: ins.react, swiftui: ins.swift, compose: ins.kotlin, flutter: ins.flutter }[this.ho.code] || ins.css;
+      const tab = this.ho.tab, code = { css: ins.css, react: ins.react, swiftui: ins.swift, compose: ins.kotlin, flutter: ins.flutter, rust: ins.rust }[this.ho.code] || ins.css;
       html = `<div class="ho-ih"><b>${E(el.name)}</b><small>${E(el.type)} · ${r(el.width)} × ${r(el.height)} px</small><button type="button" class="ho-x" data-hx="clear" aria-label="Back to the screen overview">✕</button></div>
         <div class="ho-tabs" role="tablist">${[['specs', 'Specs'], ['code', 'Code'], ['assets', 'Assets']].map(([k, t]) => `<button type="button" role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}" data-tab="${k}">${t}</button>`).join('')}</div>`;
       if (tab === 'specs') {
@@ -274,7 +277,7 @@ const HandoverMixin = {
           ${fills.length ? `<section class="ho-sec"><h4>Fills</h4><ul class="ho-colors">${fills.map(f => { const c = f.type === 'solid' ? Utils.toHex(f.color).toUpperCase() : Exporters.cssColorOf(f); return `<li><span class="ho-sw" style="background:${E(Exporters.cssColorOf(f))}"></span><code>${E(c)}</code>${copyBtn(c)}</li>`; }).join('')}</ul></section>` : ''}
           ${el.type === 'text' ? `<section class="ho-sec"><h4>Text</h4><p class="ho-text">${E(el.text || '')}</p>${copyBtn(el.text || '', 'Copy text')}</section>` : ''}`;
       } else if (tab === 'code') {
-        html += `<div class="ho-codebar"><select data-hx="lang" aria-label="Code language">${[['css', 'CSS'], ['react', 'React'], ['swiftui', 'SwiftUI'], ['compose', 'Jetpack Compose'], ['flutter', 'Flutter']].map(([k, t]) => `<option value="${k}"${this.ho.code === k ? ' selected' : ''}>${t}</option>`).join('')}</select>${copyBtn(code, 'Copy code')}</div><pre class="ho-code"><code>${E(code)}</code></pre>`;
+        html += `<div class="ho-codebar"><select data-hx="lang" aria-label="Code language">${[['css', 'CSS'], ['react', 'React'], ['swiftui', 'SwiftUI'], ['compose', 'Jetpack Compose'], ['flutter', 'Flutter'], ['rust', 'Rust (egui)']].map(([k, t]) => `<option value="${k}"${this.ho.code === k ? ' selected' : ''}>${t}</option>`).join('')}</select>${copyBtn(code, 'Copy code')}</div><pre class="ho-code"><code>${E(code)}</code></pre>`;
       } else {
         html += `<section class="ho-sec"><p class="st-note">Export this layer as it was committed.</p><div class="ho-btnrow"><button type="button" class="menu-btn" data-hx="el-svg">SVG</button><button type="button" class="menu-btn" data-hx="el-png1">PNG 1×</button><button type="button" class="menu-btn" data-hx="el-png2">PNG 2×</button><button type="button" class="menu-btn" data-hx="el-png3">PNG 3×</button>${el.type === 'image' && hm.assets[el.assetId] ? '<button type="button" class="menu-btn" data-hx="el-orig">Original image</button>' : ''}</div></section>`;
       }

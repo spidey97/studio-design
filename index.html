@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self' data: blob: https: http://127.0.0.1:* http://localhost:*; worker-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self' data: blob: https: http://127.0.0.1:* http://localhost:*; worker-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>DesignStudio</title>
@@ -27,7 +27,6 @@
       <div class="section-switch" id="section-switch" role="tablist" aria-label="Workspace section">
         <button class="active" data-section="design" role="tab" aria-selected="true" title="Design & animate (Ctrl+Alt+1)">Design</button>
         <button data-section="media" role="tab" aria-selected="false" title="Media & compression tools (Ctrl+Alt+2)">Media</button>
-        <button data-section="3d" role="tab" aria-selected="false" title="3D scene (Ctrl+Alt+3)">3D</button>
         <button data-section="handover" role="tab" aria-selected="false" title="Developer handover: specs, code and assets for committed designs (Ctrl+Alt+4)">Handover</button>
       </div>
       <div class="menu-bar">
@@ -115,7 +114,7 @@
             <div class="dropdown-item" data-action="pluginStudio">Plugin Studio…</div>
             <div class="dropdown-item" data-action="pluginImport">Import Plugin (.dsplugin)…</div>
             <div class="dropdown-sep"></div>
-            <div class="dropdown-item disabled pl-empty">No plugins yet: open Plugin Studio</div>
+            <div class="dropdown-item disabled pl-empty" aria-disabled="true">No plugins installed yet</div>
           </div>
         </div>
       </div>
@@ -123,6 +122,10 @@
     </div>
 
     <div class="top-bar-center">
+      <div class="mode-switch dim-switch" id="dim-switch" role="group" aria-label="2D canvas or 3D scene">
+        <button class="active" data-dim="design" aria-pressed="true" title="2D canvas (Ctrl+Alt+1)">2D</button>
+        <button data-dim="3d" aria-pressed="false" title="3D scene, in the same place (Ctrl+Alt+3)">3D</button>
+      </div>
       <div class="mode-switch" id="mode-switch" role="group" aria-label="Edit or animate mode">
         <button class="active" data-mode="design" title="Edit mode: layout and styling (layers keep their design values)"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25zm17.7-10.2a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg><span>Edit</span></button>
         <button data-mode="animate" title="Animate mode: timelines, state machines, inputs"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l3 7h7l-5.5 4.5L18.5 21 12 16.8 5.5 21l2-7.5L2 9h7z"/></svg><span>Animate</span></button>
@@ -177,6 +180,7 @@
       <button class="tool-btn" data-tool="text" title="Text (T)"><svg viewBox="0 0 24 24"><path d="M5 4v3h5.5v12h3V7H19V4z"/></svg></button>
       <button class="tool-btn" data-tool="eyedropper" title="Eyedropper (I)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.2 5.3l1.6-1.6a2.4 2.4 0 0 1 3.4 0l1.1 1.1a2.4 2.4 0 0 1 0 3.4l-1.6 1.6"/><path d="M12.7 6.8l4.5 4.5"/><path d="M15.6 9.7l-8.8 8.8-3 .9.9-3 8.8-8.8"/><path d="M6.1 14.4h5.6"/></svg></button>
       <button class="tool-btn" data-tool="measure" title="Measure (M)"><svg viewBox="0 0 24 24"><path d="M21 6H3c-1.1 0-2 .9-2 2v8c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm0 10H3V8h2v4h2V8h2v4h2V8h2v4h2V8h2v4h2V8h3v8z"/></svg></button>
+      <button class="tool-btn" id="tool-3d-insert" title="3D object on the canvas (stays linked to the 3D scene)" aria-label="Add a 3D object"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.8 20.2 7.4v9.2L12 21.2 3.8 16.6V7.4z"/><path d="M3.8 7.4 12 12l8.2-4.6M12 12v9.2"/></svg></button>
     </aside>
 
     <!-- Left Panel (Layers / Assets / Pages) -->
@@ -744,6 +748,14 @@
         </div>
 
         <div style="margin-bottom:14px;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span class="prop-label" style="font-weight:600; color:#fff;">Rust (egui)</span>
+            <button class="menu-btn" id="btn-copy-rust" style="font-size:10px;">Copy Rust</button>
+          </div>
+          <div class="code-preview-block" id="inspect-rust-code">// Select an element</div>
+        </div>
+
+        <div style="margin-bottom:14px;">
           <span class="prop-label" style="font-weight:600; color:#fff; display:block; margin-bottom:4px;">Element Properties Table</span>
           <table class="prop-table" id="inspect-props-table">
             <thead>
@@ -983,6 +995,7 @@
             <option value="react">React Component (JSX)</option>
             <option value="vue">Vue 3 Single File Component</option>
             <option value="svelte">Svelte Component</option>
+            <option value="rust">Rust (egui)</option>
           </select>
         </div>
         <div class="prop-row">
@@ -1077,6 +1090,8 @@
 <script src="js/shell/sections.js"></script>
 <script src="js/vendor/media-libs.js"></script>
 <script src="js/media/media-core.js"></script>
+<script src="js/media/media-wasm-bin.js"></script>
+<script src="js/media/media-wasm.js"></script>
 <script src="js/media/media-ui.js"></script>
 <script src="js/space3d/space3d.js"></script>
 <script src="js/space3d/timeline3d.js"></script>
@@ -1099,11 +1114,13 @@
 <script src="js/shell/links.js"></script>
 <script src="js/space3d/link3d-edit.js"></script>
 <script src="js/space3d/perf3d.js"></script>
+<script src="js/space3d/merge3d.js"></script>
 <script src="js/shell/touch.js"></script>
 <script src="js/shell/brand.js"></script>
 <script src="js/shell/workspace.js"></script>
 <script src="js/shell/diagnostics.js"></script>
 <script src="js/shell/settings.js"></script>
+<script src="js/shell/desktop.js"></script>
 <script src="js/shell/plugins.js"></script>
 <script src="js/shell/standalone.js"></script>
 <script src="js/ai/github.js"></script>

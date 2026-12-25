@@ -362,6 +362,7 @@ class StudioModel {
     return list.filter(t => t && typeof t === 'object' && t.event && evOk(t.event.type) && ['design', '3d'].includes(t.scope)).map(t => ({
       id: typeof t.id === 'string' ? t.id : Utils.uid('trg'), name: typeof t.name === 'string' ? t.name.slice(0, 120) : '', scope: t.scope,
       target: typeof t.target === 'string' ? t.target : null, owner: typeof t.owner === 'string' ? t.owner : null, enabled: t.enabled !== false, once: !!t.once, cooldown: Math.max(0, Number(t.cooldown) || 0),
+      maxTimes: Math.max(0, Math.round(Number(t.maxTimes) || 0)), chance: t.chance === undefined || t.chance === '' ? 100 : Math.max(0, Math.min(100, Number(t.chance) || 0)), match: t.match === 'any' ? 'any' : 'all',
       event: plain(t.event),
       conditions: Array.isArray(t.conditions) ? t.conditions.filter(c => c && typeof c.inputId === 'string').map(plain) : [],
       actions: Array.isArray(t.actions) ? t.actions.filter(a => a && acOk(a.type)).map(plain) : []

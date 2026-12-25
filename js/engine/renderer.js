@@ -362,21 +362,10 @@ class StudioRenderer {
       }
     }
 
-    // Drop shadows (one pass each so multiple shadows stack)
-    for (const sh of effects.filter(e => e.type === 'dropShadow')) {
-      ctx.save();
-      const off = this.shadowOffset(ctx, sh);
-      ctx.shadowColor = Utils.rgba(sh.color);
-      ctx.shadowBlur = sh.blur * s;
-      ctx.shadowOffsetX = off.x; ctx.shadowOffsetY = off.y;
-      if (el.type === 'text') { ctx.fillStyle = '#000'; this.drawText(ctx, el, sh.color); }
-      else if (fills.length && !open) {
-        ctx.fillStyle = Utils.rgba(fills[0].type === 'solid' ? fills[0].color : fills[0].stops[0].color, 1);
-        if (sh.spread) { ctx.lineWidth = sh.spread * 2; ctx.strokeStyle = ctx.fillStyle; ctx.stroke(path); }
-        ctx.fill(path, el.fillRule);
-      } else if (strokes.length) { ctx.strokeStyle = strokes[0].color; ctx.lineWidth = strokes[0].width; ctx.stroke(path); }
-      ctx.restore();
-    }
+    // Drop shadows (one pass each so multiple shadows stack). v3.42: the caster is drawn far off-canvas and only its
+    // shadow is offset back, so no solid copy shows under translucent fills; the shadow is kept outside the shape
+    // (like Figma / CSS); images cast from their pixels (transparent PNGs, linked 3D layers); spread grows or shrinks.
+    for (const sh of effects.filter(e => e.type === 'dropShadow')) this.drawDropShadow(ctx, el, sh, path, fills, strokes, open, s);
 
     // Fills
     if (el.type !== 'text') {
@@ -471,6 +460,71 @@ class StudioRenderer {
       ctx.restore();
     }
     ctx.restore();
+  }
+
+  drawDropShadow(ctx, el, sh, path, fills, strokes, open, s) {
+    const color = Utils.rgba(sh.color || 'rgba(0,0,0,0.25)');
+    if (!Utils.alphaOf(color)) return;
+    const img = el.type === 'image' ? this.getImage(el) : null;
+    const hasFill = fills.length && !open;
+    if (el.type !== 'text' && !hasFill && !img && !strokes.length) return;
+    const spread = +sh.spread || 0;
+    const M = ctx.getTransform(), cv = ctx.canvas;
+    const FAR = Math.max(cv.width, cv.height) * 2 + 4096; // device px: the caster lands off-canvas
+    ctx.save();
+    // keep the shadow out from under the shape itself (matters for translucent fills / images)
+    const translucent = el.type !== 'text' && (img || fills.some(f => (f.opacity ?? 1) < 1 || (f.type === 'solid' ? Utils.alphaOf(f.color) < 1 : (f.stops || []).some(st => Utils.alphaOf(st.color) < 1))));
+    if (translucent && hasFill && !img) {
+      const out = new Path2D(); out.rect(-1e5, -1e5, 2e5, 2e5);
+      const inner = new Path2D(); inner.addPath(path, M);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      out.addPath(inner); ctx.clip(out, 'evenodd');
+      ctx.setTransform(M);
+    }
+    const off = this.shadowOffset(ctx, { x: +sh.x || 0, y: +sh.y || 0 });
+    ctx.shadowColor = color;
+    ctx.shadowBlur = Math.max(0, +sh.blur || 0) * s;
+    ctx.shadowOffsetX = off.x + FAR; ctx.shadowOffsetY = off.y;
+    ctx.setTransform(M.a, M.b, M.c, M.d, M.e - FAR, M.f);
+    const solid = '#000';
+    if (el.type === 'text') { ctx.fillStyle = solid; this.drawText(ctx, el, solid); }
+    else if (img) {
+      const mask = this.shadowMask(el, img, s);
+      if (mask) {
+        if (spread > 0) { ctx.shadowBlur = Math.max(0, +sh.blur || 0) * s + spread * s; } // approximate growth for bitmaps
+        ctx.drawImage(mask, -el.width / 2, -el.height / 2, el.width, el.height);
+      }
+    } else if (hasFill) {
+      ctx.fillStyle = solid;
+      if (spread < 0) { // shrink: scale the caster about the shape centre
+        const k = Math.max(0.01, 1 + (2 * spread) / Math.max(1, Math.min(el.width, el.height)));
+        ctx.setTransform(M.a * k, M.b * k, M.c * k, M.d * k, M.e - FAR, M.f);
+      } else if (spread > 0) { ctx.lineWidth = spread * 2; ctx.lineJoin = 'round'; ctx.strokeStyle = solid; ctx.stroke(path); }
+      ctx.fill(path, el.fillRule);
+    } else { ctx.strokeStyle = solid; ctx.lineWidth = Math.max(0.5, strokes[0].width || 1) + Math.max(0, spread) * 2; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke(path); }
+    ctx.restore();
+  }
+
+  /** Alpha mask of an image layer (cover-fitted, clipped to its shape) for shadow casting; cached per layer state. */
+  shadowMask(el, img, s) {
+    if (!img.naturalWidth) return null;
+    const r = Math.min(2, Math.max(0.25, s)), w = Math.max(1, Math.round(el.width * r)), h = Math.max(1, Math.round(el.height * r));
+    if (w * h > 16e6) return null;
+    const key = `${img.src.length}|${img.src.slice(-32)}|${w}|${h}|${el.cornerRadius || 0}|${el.type}`;
+    this._shMasks ||= new Map();
+    const hit = this._shMasks.get(el.id);
+    if (hit && hit.key === key) return hit.c;
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const x = c.getContext('2d');
+    x.setTransform(r, 0, 0, r, w / 2, h / 2);
+    x.clip(Geometry.path(el));
+    const ir = img.naturalWidth / img.naturalHeight, er = el.width / Math.max(1, el.height);
+    let dw = el.width, dh = el.height;
+    if (ir > er) dw = dh * ir; else dh = dw / ir;
+    x.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+    if (this._shMasks.size > 200) this._shMasks.clear();
+    this._shMasks.set(el.id, { key, c });
+    return c;
   }
 
   shadowOffset(ctx, sh) {

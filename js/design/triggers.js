@@ -26,8 +26,9 @@ const TRIGGER_EVENTS = {
   start:       { label: 'Start / screen opens', group: 'Time', target: 'optional' },
   afterDelay:  { label: 'After delay', group: 'Time', target: 'optional', params: [{ k: 'ms', label: 'Delay (ms)', type: 'number', def: 1000 }] },
   every:       { label: 'Every (repeat)', group: 'Time', target: 'optional', params: [{ k: 'ms', label: 'Interval (ms)', type: 'number', def: 2000 }, { k: 'times', label: 'Times (0 = forever)', type: 'number', def: 0 }] },
-  keyDown:     { label: 'Key down', group: 'Keyboard', params: [{ k: 'key', label: 'Key', type: 'key', def: 'Space' }] },
-  keyUp:       { label: 'Key up', group: 'Keyboard', params: [{ k: 'key', label: 'Key', type: 'key', def: 'Space' }] },
+  idle:        { label: 'No activity for… (idle)', group: 'Time', params: [{ k: 'ms', label: 'Idle for (ms)', type: 'number', def: 5000 }] },
+  keyDown:     { label: 'Key down', group: 'Keyboard', params: [{ k: 'key', label: 'Key or combo (Ctrl+S)', type: 'key', def: 'Space' }] },
+  keyUp:       { label: 'Key up', group: 'Keyboard', params: [{ k: 'key', label: 'Key or combo (Ctrl+S)', type: 'key', def: 'Space' }] },
   mouseMove:   { label: 'Cursor moves (map to inputs)', group: 'Pointer', params: [
     { k: 'inputX', label: 'X → number input (0–100)', type: 'input', inputType: 'number', optional: true },
     { k: 'inputY', label: 'Y → number input (0–100)', type: 'input', inputType: 'number', optional: true }] },
@@ -38,6 +39,7 @@ const TRIGGER_EVENTS = {
     { k: 'inputId', label: 'Input', type: 'input' },
     { k: 'op', label: 'When', type: 'select', options: [['any', 'any change'], ['==', 'becomes ='], ['!=', 'becomes ≠'], ['>', 'becomes >'], ['<', 'becomes <'], ['>=', 'becomes ≥'], ['<=', 'becomes ≤']], def: 'any' },
     { k: 'value', label: 'Value', type: 'value', show: (e) => e.op && e.op !== 'any' }] },
+  animationStart: { label: 'Animation starts', group: 'Data', params: [{ k: 'animationId', label: 'Animation', type: 'animation' }] },
   animationEnd: { label: 'Animation ends', group: 'Data', params: [{ k: 'animationId', label: 'Animation', type: 'animation' }] }
 };
 
@@ -65,6 +67,13 @@ const TRIGGER_ACTIONS = {
   stepInput: { label: 'Increase / decrease number', group: 'Inputs', params: [
     { k: 'inputId', label: 'Input', type: 'input', inputType: 'number' }, { k: 'by', label: 'By', type: 'number', def: 1 },
     { k: 'min', label: 'Min', type: 'number', def: 0 }, { k: 'max', label: 'Max', type: 'number', def: 10 }, { k: 'wrap', label: 'Wrap around', type: 'check', def: false }] },
+  randomInput: { label: 'Random number', group: 'Inputs', params: [
+    { k: 'inputId', label: 'Input', type: 'input', inputType: 'number' }, { k: 'min', label: 'Min', type: 'number', def: 0 }, { k: 'max', label: 'Max', type: 'number', def: 10 }, { k: 'whole', label: 'Whole numbers only', type: 'check', def: true }] },
+  stopAll: { label: 'Stop all animations', group: 'Animation', params: [{ k: 'reset', label: 'Reset to the first frame', type: 'check', def: false }] },
+  enableTrigger: { label: 'Turn a trigger on / off', group: 'Logic', params: [
+    { k: 'triggerId', label: 'Trigger', type: 'trigger' },
+    { k: 'to', label: 'Make', type: 'select', options: [['toggle', 'Toggle'], ['on', 'On'], ['off', 'Off']], def: 'toggle' }] },
+  resetLimits: { label: 'Reset “once” / max-times counters', group: 'Logic' },
   navigate: { label: 'Go to frame', group: 'Navigation', scopes: ['design'], params: [
     { k: 'frameId', label: 'Frame', type: 'frame' },
     { k: 'transition', label: 'Transition', type: 'select', options: [['instant', 'Instant'], ['dissolve', 'Dissolve'], ['smart', 'Smart animate'], ['moveIn', 'Move in'], ['push', 'Push'], ['slideIn', 'Slide in']], def: 'dissolve' },
@@ -77,7 +86,8 @@ const TRIGGER_ACTIONS = {
   cameraFocus: { label: 'Move camera to object', group: 'Camera', scopes: ['3d'], params: [{ k: 'targetId', label: 'Object', type: 'target' }, { k: 'duration', label: 'Duration (ms)', type: 'number', def: 800 }] },
   cameraReset: { label: 'Reset camera', group: 'Camera', scopes: ['3d'], params: [{ k: 'duration', label: 'Duration (ms)', type: 'number', def: 800 }] },
   openUrl: { label: 'Open link', group: 'Other', params: [{ k: 'url', label: 'URL (https://…)', type: 'text', def: 'https://' }] },
-  emit: { label: 'Send event to page code', group: 'Other', params: [{ k: 'name', label: 'Event name', type: 'text', def: 'myEvent' }] }
+  emit: { label: 'Send event to page code', group: 'Other', params: [{ k: 'name', label: 'Event name', type: 'text', def: 'myEvent' }] },
+  vibrate: { label: 'Vibrate (phones)', group: 'Other', params: [{ k: 'ms', label: 'Duration (ms)', type: 'number', def: 30 }] }
 };
 function valueSourceParams(label, show, outMin = 0, outMax = 100) {
   return [
@@ -99,7 +109,9 @@ const TRIGGER_COLOR_PROPS = ['fillColor', 'color', 'emissive'];
 /** Runtime. host = { apply(id, prop, v), get(id, prop), evaluateIn(anim, id, prop, t), navigate?, back?, openOverlay?, closeOverlay?, scrollTo?, openUrl?, camera?(action), emit?(name), notice?(msg) } */
 class TriggerEngine {
   constructor(triggers, data, bus, host, scope) {
-    this.defs = (triggers || []).filter(t => t.enabled !== false && t.scope === scope);
+    this.defs = (triggers || []).filter(t => t.scope === scope);
+    this.off = new Set(this.defs.filter(t => t.enabled === false).map(t => t.id)); // v3.38: “Turn a trigger on / off” can enable these
+    this.count = new Map(); this.lastAct = 0; this.idleDone = new Set();
     this.anims = data.animations || [];
     this.inputs = data.inputs || [];
     this.bus = bus; this.host = host; this.scope = scope;
@@ -111,7 +123,10 @@ class TriggerEngine {
   }
   dispose() { if (this.unsub) this.unsub(); this.timers = []; this.tweens = []; this.players.clear(); }
   /** Targets with pointer events (for a pointer cursor). */
-  listens() { return new Set(this.defs.filter(t => TRIGGER_EVENTS[t.event.type]?.target && t.target).map(t => t.target)); }
+  listens() { return new Set(this.defs.filter(t => !this.off.has(t.id) && TRIGGER_EVENTS[t.event.type]?.target && t.target).map(t => t.target)); }
+  /** True when a key trigger uses a modifier combo (Ctrl+S…), so hosts should pass modified keys too. */
+  hasCombo() { return this.defs.some(t => !this.off.has(t.id) && (t.event.type === 'keyDown' || t.event.type === 'keyUp') && /.\+./.test(t.event.key || '')); }
+  activity() { this.lastAct = this.clock; if (this.idleDone.size) this.idleDone.clear(); }
   inputDef(id) { return this.inputs.find(i => i.id === id); }
 
   // ------------------------------------------------------------- lifecycle & time
@@ -147,6 +162,8 @@ class TriggerEngine {
       this.timers = this.timers.filter(tm => tm.due > this.clock);
       due.sort((a, b) => a.due - b.due).forEach(tm => { this.timerBase = tm.due; tm.fn(); this.timerBase = null; });
     }
+    // idle (no pointer / key / scroll activity)
+    for (const t of this.defs) if (t.event.type === 'idle' && !this.idleDone.has(t.id) && (this.clock - this.lastAct) * 1000 >= Math.max(100, +t.event.ms || 5000)) { this.idleDone.add(t.id); this.run(t); }
     // long press
     if (this.down && !this.down.longDone && !this.down.moved) {
       for (const t of this.defs) if (t.event.type === 'longPress' && this.down.ids.includes(t.target) && (this.now() - this.down.t) * 1000 >= (+t.event.ms || 500)) { this.down.longDone = true; this.run(t); }
@@ -178,12 +195,14 @@ class TriggerEngine {
 
   // ------------------------------------------------------------- inputs from the host
   pointerDown(ids, x, y) {
+    this.activity();
     this.down = { ids, x, y, t: this.now(), moved: false, longDone: false };
     this.dispatch('pointerDown', ids);
     const drags = this.defs.filter(t => t.event.type === 'drag' && ids.includes(t.target));
     this.drag = drags.length ? { list: drags, x, y, started: false, base: new Map(drags.map(t => [t.id, t.event.inputId ? Number(this.bus.get(t.event.inputId)) || 0 : 0])) } : null;
   }
   pointerMove(ids, x, y, nx, ny) {
+    this.activity();
     // hover enter / exit
     const now = new Set(ids);
     const entered = ids.filter(i => !this.hover.has(i)), exited = [...this.hover].filter(i => !now.has(i));
@@ -235,9 +254,10 @@ class TriggerEngine {
     this.down = null; this.drag = null;
   }
   pointerLeave() { if (this.hover.size) this.dispatch('hoverExit', [...this.hover]); this.hover = new Set(); }
-  key(type, key) { this.dispatch(type === 'up' ? 'keyUp' : 'keyDown', null, { key }); }
+  key(type, key, mods) { this.activity(); this.dispatch(type === 'up' ? 'keyUp' : 'keyDown', null, { key, mods: mods || {} }); }
   /** progress 0–100 */
   scroll(progress) {
+    this.activity();
     for (const t of this.defs) if (t.event.type === 'scroll') {
       if (t.event.inputId) this.bus.set(t.event.inputId, Math.round(progress * 10) / 10);
       const at = t.event.at;
@@ -263,16 +283,20 @@ class TriggerEngine {
     for (const t of this.defs) {
       if (t.event.type !== type) continue;
       if (ids && TRIGGER_EVENTS[type]?.target && !ids.includes(t.target)) continue;
-      if (type === 'keyDown' || type === 'keyUp') { if (!TriggerEngine.keyMatch(t.event.key, info.key)) continue; }
+      if (type === 'keyDown' || type === 'keyUp') { if (!TriggerEngine.keyMatch(t.event.key, info.key, info.mods)) continue; }
       if (type === 'swipe' && (t.event.dir || 'left') !== info.dir) continue;
-      if (type === 'animationEnd' && t.event.animationId && t.event.animationId !== info.animationId) continue;
+      if ((type === 'animationEnd' || type === 'animationStart') && t.event.animationId && t.event.animationId !== info.animationId) continue;
       this.run(t);
     }
   }
-  static keyMatch(want, got) {
+  /** want: "K", "Space", "Ctrl+Shift+K". A plain key ignores modifiers (old projects); a combo needs exactly its modifiers. */
+  static keyMatch(want, got, mods) {
     if (!want || want === 'Any') return true;
     const norm = (k) => (k === ' ' ? 'Space' : k.length === 1 ? k.toUpperCase() : k);
-    return norm(want) === norm(got || '');
+    const s = String(want), cut = s.length > 1 ? s.lastIndexOf('+', s.length - 2) : -1;
+    const key = cut >= 0 ? s.slice(cut + 1) : s, need = cut >= 0 ? s.slice(0, cut).toLowerCase().split('+').filter(Boolean) : [];
+    if (need.length) { const m = mods || {}; for (const n of ['ctrl', 'shift', 'alt']) if (need.includes(n) !== !!m[n]) return false; }
+    return norm(key) === norm(got || '');
   }
   condPass(c) {
     const def = this.inputDef(c.inputId);
@@ -281,10 +305,15 @@ class TriggerEngine {
     return { '==': v === w, '!=': v !== w, '>': v > w, '<': v < w, '>=': v >= w, '<=': v <= w }[c.op || '=='] ?? false;
   }
   run(t) {
-    if (t.once && this.firedOnce.has(t.id)) return;
+    if (this.off.has(t.id)) return;
+    const n = this.count.get(t.id) || 0;
+    if (t.once && n) return;
+    if (+t.maxTimes > 0 && n >= +t.maxTimes) return;
     if (t.cooldown && this.firedAt.has(t.id) && (this.clock - this.firedAt.get(t.id)) * 1000 < +t.cooldown) return;
-    for (const c of t.conditions || []) if (!this.condPass(c)) return;
-    this.firedAt.set(t.id, this.clock); this.firedOnce.add(t.id);
+    const conds = t.conditions || [];
+    if (conds.length && !(t.match === 'any' ? conds.some(c => this.condPass(c)) : conds.every(c => this.condPass(c)))) return;
+    if (t.chance !== undefined && t.chance !== '' && +t.chance < 100 && Math.random() * 100 >= Math.max(0, +t.chance)) return;
+    this.firedAt.set(t.id, this.clock); this.count.set(t.id, n + 1);
     let wait = 0;
     for (const a of t.actions || []) {
       wait += Math.max(0, +a.delay || 0);
@@ -314,6 +343,16 @@ class TriggerEngine {
         bus.set(a.inputId, v); return;
       }
       case 'playAnimation': return this.animate(a);
+      case 'randomInput': {
+        if (!bus || !a.inputId) return;
+        let lo = +a.min || 0, hi = a.max === undefined || a.max === '' ? 10 : +a.max; if (hi < lo) [lo, hi] = [hi, lo];
+        if (a.whole === false) { bus.set(a.inputId, Math.round((lo + Math.random() * (hi - lo)) * 100) / 100); return; }
+        const a0 = Math.ceil(lo), b0 = Math.max(a0, Math.floor(hi)); bus.set(a.inputId, a0 + Math.floor(Math.random() * (b0 - a0 + 1))); return;
+      }
+      case 'stopAll': for (const pl of this.players.values()) { pl.playing = false; if (a.reset) { pl.t = 0; pl.dir = 1; this.pose(pl.anim, 0); } } return;
+      case 'enableTrigger': { if (!a.triggerId) return; const on = a.to === 'on' ? true : a.to === 'off' ? false : this.off.has(a.triggerId); if (on) this.off.delete(a.triggerId); else this.off.add(a.triggerId); return; }
+      case 'resetLimits': this.count.clear(); return;
+      case 'vibrate': try { if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(Math.max(1, Math.min(2000, +a.ms || 30))); } catch (e) { /* not supported */ } return;
       case 'setProperty': {
         if (!a.targetId || !a.prop) return;
         const cur = this.read(a.targetId, a.prop);
@@ -360,7 +399,9 @@ class TriggerEngine {
     if (mode === 'restart') { pl.t = 0; pl.dir = 1; }
     if (mode === 'reverse') { pl.dir = -1; if (pl.t <= 0) pl.t = anim.duration; }
     else if (mode !== 'toggle' || !pl.playing) { if (mode === 'play' && pl.loop === 'once' && pl.t >= anim.duration) pl.t = 0; pl.dir = mode === 'reverse' ? -1 : 1; }
+    const wasPlaying = pl.playing;
     pl.playing = true;
+    if (!wasPlaying) this.dispatch('animationStart', null, { animationId: anim.id });
     if (mode === 'restart' || (mode === 'play' && pl.t === 0 && pl.dir === 1)) this.pose(anim, pl.t); // v3.11.1: first frame shows the start pose, not the end state
   }
   pose(anim, t) { for (const [id, props] of Object.entries(anim.tracks)) for (const p of Object.keys(props)) { const v = this.host.evaluateIn(anim, id, p, t); if (v !== undefined) this.write(id, p, v); } }
@@ -384,7 +425,7 @@ const TriggersMixin = {
     const evDef = TRIGGER_EVENTS[event] || {};
     const ev = { type: event };
     for (const p of evDef.params || []) if (p.def !== undefined) ev[p.k] = p.def;
-    return { id: Utils.uid('trg'), name: '', scope, target: evDef.target ? target : (evDef.target === 'optional' ? target : null), owner: target || null, enabled: true, once: false, cooldown: 0, event: ev, conditions: [], actions };
+    return { id: Utils.uid('trg'), name: '', scope, target: evDef.target ? target : (evDef.target === 'optional' ? target : null), owner: target || null, enabled: true, once: false, cooldown: 0, maxTimes: 0, chance: 100, match: 'all', event: ev, conditions: [], actions };
   },
   newAction(type, scope, target) {
     const def = TRIGGER_ACTIONS[type] || {};
@@ -416,7 +457,7 @@ const TriggersMixin = {
   },
   triggerChanged(label = 'Edit trigger') {
     this._actionLabel = label;
-    if (this.section === '3d' && this.s3Commit) this.s3Commit(label);
+    if (this.view3d && this.s3Commit) this.s3Commit(label);
     else this.commit();
   },
   /** Plain-language summary ("When Click on Button → Play animation Hover"). */
@@ -438,11 +479,14 @@ const TriggersMixin = {
         case 'toggleVisible': return `${a.to === 'show' ? 'Show' : a.to === 'hide' ? 'Hide' : 'Show/hide'} ${this.targetName(t.scope, a.targetId)}`;
         case 'cameraFocus': return `Camera → ${this.targetName('3d', a.targetId)}`;
         case 'emit': return `Event “${a.name}”`;
+        case 'randomInput': return `${inp(a.inputId)} = random ${a.min}–${a.max}`;
+        case 'enableTrigger': { const o = this.triggerList().find(x => x.id === a.triggerId); return `${{ on: 'Turn on', off: 'Turn off' }[a.to] || 'Toggle'} “${o ? (o.name || TRIGGER_EVENTS[o.event.type]?.label || 'trigger') : 'trigger'}”`; }
         default: return TRIGGER_ACTIONS[a.type]?.label || a.type;
       }
     });
     if (t.event.type === 'mouseMove' || t.event.type === 'scroll' || t.event.type === 'drag') { const mp = [t.event.inputId, t.event.inputX, t.event.inputY].filter(Boolean).map(inp); if (mp.length) acts.unshift(`→ ${mp.join(', ')}`); }
-    return `When ${ev?.label || t.event.type}${on}${t.conditions?.length ? ` (if ${t.conditions.length} condition${t.conditions.length > 1 ? 's' : ''})` : ''} → ${acts.join(', ') || 'nothing yet'}`;
+    const nc = t.conditions?.length || 0, lim = [+t.chance > 0 && +t.chance < 100 ? `${+t.chance}% chance` : '', +t.maxTimes > 0 ? `max ${+t.maxTimes}×` : ''].filter(Boolean).join(', ');
+    return `When ${ev?.label || t.event.type}${on}${nc ? ` (if ${nc > 1 ? (t.match === 'any' ? 'any of ' : 'all ') : ''}${nc} condition${nc > 1 ? 's' : ''})` : ''}${lim ? ` [${lim}]` : ''} → ${acts.join(', ') || 'nothing yet'}`;
   },
 
   /** Render the trigger list for one target (or the scope's global triggers when target is null). */
@@ -492,12 +536,12 @@ const TriggersMixin = {
         ${evDef.target ? `<div class="trg-row"><span class="trg-k">on</span><select data-f="target">${this.targetOptions(scope).map(([v, l]) => opt(v, l, v === t.target)).join('')}</select></div>` : ''}
         ${evDef.target === 'optional' ? `<div class="trg-row"><span class="trg-k">${scope === 'design' ? 'screen' : 'on'}</span><select data-f="target">${opt('', scope === 'design' ? 'Any screen (prototype start)' : 'Scene start', !t.target)}${(scope === 'design' ? this.model.roots().filter(f => f.type === 'frame').map(f => [f.id, f.name]) : []).map(([v, l]) => opt(v, `When “${l}” opens`, v === t.target)).join('')}</select></div>` : ''}
         <div class="trg-params" data-scope="event"></div>
-        <div class="trg-sub">If <button type="button" class="link-btn" data-f="addCond">＋ condition</button></div>
+        <div class="trg-sub">If ${(t.conditions?.length || 0) > 1 ? `<select data-f="match" aria-label="Condition match">${opt('all', 'all are true', t.match !== 'any')}${opt('any', 'any is true', t.match === 'any')}</select>` : ''}<button type="button" class="link-btn" data-f="addCond">＋ condition</button></div>
         <div class="trg-conds"></div>
         <div class="trg-sub">Then</div>
         <div class="trg-actions"></div>
         <div class="trg-addact"><select data-f="addAction" aria-label="Add action"><option value="">＋ Add action…</option>${Object.entries(acGroups).map(([g, l]) => `<optgroup label="${g}">${l.map(([k, d]) => opt(k, d.label)).join('')}</optgroup>`).join('')}</select></div>
-        <div class="trg-opts"><label>Name <input type="text" data-f="name" value="${Utils.escapeHtml(t.name || '')}" placeholder="optional"></label><label><input type="checkbox" data-f="once"${t.once ? ' checked' : ''}> Only once</label><label>Cooldown <input type="number" data-f="cooldown" min="0" step="50" value="${+t.cooldown || 0}"> ms</label></div>
+        <div class="trg-opts"><label>Name <input type="text" data-f="name" value="${Utils.escapeHtml(t.name || '')}" placeholder="optional"></label><label><input type="checkbox" data-f="once"${t.once ? ' checked' : ''}> Only once</label><label>Cooldown <input type="number" data-f="cooldown" min="0" step="50" value="${+t.cooldown || 0}"> ms</label><label title="0 = no limit">Max times <input type="number" data-f="maxTimes" min="0" step="1" value="${+t.maxTimes || 0}"></label><label title="Run only some of the time">Chance <input type="number" data-f="chance" min="0" max="100" step="5" value="${t.chance === undefined || t.chance === '' ? 100 : +t.chance}"> %</label></div>
       </div>`;
     const commit = (label) => this.triggerChanged(label);
     card.querySelector('.trg-fold').addEventListener('click', () => { t.open = !t.open; card.classList.toggle('open', !!t.open); card.querySelector('.trg-fold').textContent = t.open ? '▾' : '▸'; card.querySelector('.trg-fold').setAttribute('aria-expanded', String(!!t.open)); });
@@ -565,6 +609,9 @@ const TriggersMixin = {
     card.querySelector('[data-f="name"]').addEventListener('change', (e) => { t.name = e.target.value.trim(); commit('Rename trigger'); });
     card.querySelector('[data-f="once"]').addEventListener('change', (e) => { t.once = e.target.checked; commit('Edit trigger'); });
     card.querySelector('[data-f="cooldown"]').addEventListener('change', (e) => { t.cooldown = Math.max(0, +e.target.value || 0); commit('Edit trigger'); });
+    card.querySelector('[data-f="maxTimes"]').addEventListener('change', (e) => { t.maxTimes = Math.max(0, Math.round(+e.target.value || 0)); commit('Edit trigger'); });
+    card.querySelector('[data-f="chance"]').addEventListener('change', (e) => { t.chance = Math.max(0, Math.min(100, e.target.value === '' ? 100 : +e.target.value)); commit('Edit trigger'); });
+    card.querySelector('[data-f="match"]')?.addEventListener('change', (e) => { t.match = e.target.value === 'any' ? 'any' : 'all'; commit('Edit condition'); });
     return card;
   },
   renderParamFields(box, params, obj, scope, commit) {
@@ -596,6 +643,7 @@ const TriggersMixin = {
         case 'frame': input = `<select data-tp="${p.k}">${m.roots().filter(f => f.type === 'frame').map(f => opt(f.id, f.name, f.id === v)).join('')}</select>`; break;
         case 'target': input = `<select data-tp="${p.k}">${this.targetOptions(scope).map(([k, l]) => opt(k, l, k === v)).join('')}</select>`; break;
         case 'prop': input = `<select data-tp="${p.k}">${TRIGGER_PROPS[scope].map(([k, l]) => opt(k, l, k === v)).join('')}</select>`; break;
+        case 'trigger': input = `<select data-tp="${p.k}">${opt('', '— pick a trigger —', !v)}${this.triggerList().filter(x => x.scope === scope && x !== this._trgEditing).map(x => opt(x.id, (x.name || this.triggerSummary(x)).slice(0, 70), x.id === v)).join('')}</select>`; break;
         case 'easing': input = `<select data-tp="${p.k}">${Object.keys(Utils.easings).map(k => opt(k, Utils.easingLabels?.[k] || k, k === (v || p.def))).join('')}</select>`; break;
         default: input = '';
       }
@@ -605,7 +653,13 @@ const TriggersMixin = {
     box.querySelectorAll('[data-tp]').forEach(f => {
       const k = f.dataset.tp, p = params.find(x => x.k === k);
       if (p.type === 'key') {
-        f.addEventListener('keydown', (e) => { e.preventDefault(); e.stopPropagation(); obj[k] = e.key === 'Backspace' ? 'Any' : e.key === ' ' ? 'Space' : e.key; f.value = obj[k]; commit(); });
+        f.addEventListener('keydown', (e) => {
+          e.preventDefault(); e.stopPropagation();
+          if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return; // wait for the main key of a combo
+          const key = e.key === ' ' ? 'Space' : e.key.length === 1 ? e.key.toUpperCase() : e.key;
+          const mods = [(e.ctrlKey || e.metaKey) && 'Ctrl', e.altKey && 'Alt', e.shiftKey && key.length > 1 && 'Shift'].filter(Boolean); // Shift+letter is just the letter
+          obj[k] = e.key === 'Backspace' && !mods.length ? 'Any' : [...mods, key].join('+'); f.value = obj[k]; commit();
+        });
         return;
       }
       f.addEventListener('change', () => {
@@ -717,12 +771,12 @@ const TriggersMixin = {
     }
     // Key triggers: while a preview / prototype runs, keys go to the running engine instead of editor shortcuts
     const route = (type) => (e) => {
-      const engine = this.proto ? this.protoEngine : this.section === '3d' ? this.s3?.preview?.engine : this.previewing ? this.trgEngine : null;
-      if (!engine || e.ctrlKey || e.metaKey || e.altKey) return;
+      const engine = this.proto ? this.protoEngine : this.view3d ? this.s3?.preview?.engine : this.previewing ? this.trgEngine : null;
+      if (!engine || ((e.ctrlKey || e.metaKey || e.altKey) && !engine.hasCombo?.())) return;
       const a = document.activeElement;
       if (a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return;
       if (e.key === 'Escape' && type === 'down') return; // Esc still stops the preview
-      engine.key(type, e.key);
+      engine.key(type, e.key, { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey, alt: e.altKey });
       if ([' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) e.preventDefault();
       e.stopImmediatePropagation();
     };

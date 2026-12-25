@@ -69,7 +69,7 @@ const SectionsMixin = {
   showAbout() {
     const m = this.model;
     const stats = `${m.pages.length} page(s) · ${m.allElements().length} layers · ${m.animations.length} animation(s) · ${m.stateMachines.length} state machine(s) · ${m.inputs.length} input(s)`;
-    const diag = [`DesignStudio ${APP_VERSION} (${APP_BUILD_DATE}, ${APP_CODENAME})`, `Browser: ${navigator.userAgent}`, `Screen: ${screen.width}×${screen.height} @${window.devicePixelRatio}x`, `Project: ${this.title} — ${stats}`, `Section: ${this.section} · Mode: ${this.uiMode === 'design' ? 'edit' : this.uiMode}`, `Render: ${document.getElementById('sb-fps')?.textContent || '—'}`].join('\n');
+    const diag = [`DesignStudio ${APP_VERSION} (${APP_BUILD_DATE}, ${APP_CODENAME})`, `Browser: ${navigator.userAgent}`, `Screen: ${screen.width}×${screen.height} @${window.devicePixelRatio}x`, `Project: ${this.title} — ${stats}`, `Section: ${this.section} · Mode: ${this.uiMode === 'design' ? 'edit' : this.uiMode}`, `Render: ${document.getElementById('sb-fps')?.textContent || '—'}`, `App: ${typeof DSDesktop !== 'undefined' && DSDesktop.active ? `desktop${DSDesktop.info ? ` ${DSDesktop.info.version} · ${DSDesktop.info.os} ${DSDesktop.info.arch}` : ''}` : 'browser'}`, `Media engine: ${typeof DSWasm !== 'undefined' ? (DSWasm.status() === 'active' ? 'Rust (WebAssembly)' : `JavaScript (Rust ${DSWasm.status()})`) : 'JavaScript'}`].join('\n');
     const ov = document.createElement('div');
     ov.className = 'ds-dialog-overlay';
     ov.innerHTML = `<div class="ds-dialog" role="dialog" aria-modal="true" aria-labelledby="about-h">

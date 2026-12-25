@@ -1,0 +1,13 @@
+{
+  "name": "designstudio-desktop",
+  "private": true,
+  "description": "DesignStudio desktop app (Tauri 2 / Rust shell around the single-file app)",
+  "scripts": {
+    "build": "node ../tools/build-desktop.mjs",
+    "dev": "node ../tools/build-desktop.mjs --dev",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1"
+  }
+}
