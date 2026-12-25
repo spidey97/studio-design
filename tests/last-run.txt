@@ -1,6 +1,5 @@
-Source (v3.41.0): 210/210 tests pass in 26 suites (Chromium)
-Release (DesignStudio-3.41.0.html, single file): 210/210 tests pass
-Rust parity: 321/321 kernel checks; whole GIF JS = WebAssembly = native 18/18 (node tests/rust-native-parity.js)
-Rust unit tests: ds-core 2/2, desktop 1/1
-Desktop (Tauri, Linux WebKitGTK): DS_SELFTEST bridge, engine, native GIF identical to JS (5 cases), 2D/3D, WebGL OK; release binary starts
-2026-12-18 (native Rust GIF export in the desktop app)
+Source (v3.44.0): 221/221 tests pass in 28 suites (Chromium)
+Release (DesignStudio-3.44.0.html, single file): 221/221 tests pass
+Click audit (tests/click-audit.js): ~600 clickables in 16 app states, 0 errors, 0 unlabeled / empty icons
+Rust parity: 321/321 kernel checks; whole GIF JS = WebAssembly = native 18/18
+2026-12-25 (click audit)

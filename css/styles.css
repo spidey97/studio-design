@@ -102,7 +102,7 @@ button.btn-ghost:hover { background: var(--bg-hover); }
 .menu-btn:hover { background: var(--bg-hover); }
 .project-title-input {
   background: transparent; border: 1px solid transparent; color: #fff;
-  font-weight: 600; font-size: 12px; padding: 3px 6px; border-radius: 3px; width: 160px;
+  font-weight: 600; font-size: 12px; padding: 3px 6px; border-radius: 3px; width: 160px; field-sizing: content; min-width: 80px; max-width: 240px; text-overflow: ellipsis;
 }
 .project-title-input:hover { border-color: var(--border-color); }
 .project-title-input:focus { background: var(--bg-input); border-color: var(--accent); }
@@ -2059,7 +2059,7 @@ body[data-section="handover"] :is(#btn-zoom-out, #btn-zoom-level, #btn-zoom-in, 
   .menu-bar .menu-btn { padding-left: 7px; padding-right: 7px; }
 }
 @media (max-width: 1535px) {
-  .project-title-input { max-width: 120px; }
+  .project-title-input { max-width: 160px; }
   .save-pill .save-txt { display: none; } .save-pill { padding: 0 8px; }
   #app-logo-badge .ds-word { display: none; }
 }
@@ -2111,3 +2111,13 @@ body[data-section="media"] #dim-switch, body[data-section="handover"] #dim-switc
 .d3-views .btn-ghost { padding: 3px 7px; font-size: 11px; }
 .d3-code .md-card-title { display: flex; justify-content: space-between; align-items: center; }
 .d3-rust { max-height: 260px; overflow: auto; white-space: pre; font-size: 10.5px; margin: 0; user-select: text; }
+
+/* v3.43: Commit stays in the top bar (greyed until screens are selected) so the handover path is discoverable */
+.ho-commit.is-empty { border-color: var(--border-color); color: var(--text-muted); cursor: default; animation: none; }
+.ho-commit.is-empty:hover { background: transparent; border-color: var(--border-color); color: var(--text-muted); }
+.ho-commit.is-empty .ho-commit-n { display: none; }
+
+/* v3.43: the Animate coach sits at the right of the timeline instead of over the playhead */
+#ws-tl-hint { left: auto; right: 16px; top: auto; bottom: 12px; transform: none; max-width: 330px; padding: 10px 14px; font-size: 12px; }
+/* v3.43: long status hints fade out instead of pushing the bar */
+#sb-hint { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

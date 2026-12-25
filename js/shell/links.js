@@ -117,9 +117,9 @@ const LinksMixin = {
     return null;
   },
   lkEncode(c) {
-    const png = c.toDataURL('image/png');
-    try { const webp = c.toDataURL('image/webp', 0.92); if (webp.startsWith('data:image/webp') && webp.length < png.length * 0.8) return webp; } catch (_) { /* ignore */ }
-    return png;
+    // v3.43: encode once — WebP where the browser can, PNG otherwise (was both, on every update)
+    try { const webp = c.toDataURL('image/webp', 0.92); if (webp.startsWith('data:image/webp')) return webp; } catch (_) { /* ignore */ }
+    return c.toDataURL('image/png');
   },
 
   // ------------------------------------------------------------------ applying to targets

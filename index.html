@@ -114,7 +114,7 @@
             <div class="dropdown-item" data-action="pluginStudio">Plugin Studio…</div>
             <div class="dropdown-item" data-action="pluginImport">Import Plugin (.dsplugin)…</div>
             <div class="dropdown-sep"></div>
-            <div class="dropdown-item disabled pl-empty">No plugins yet: open Plugin Studio</div>
+            <div class="dropdown-item disabled pl-empty" aria-disabled="true">No plugins installed yet</div>
           </div>
         </div>
       </div>
@@ -995,6 +995,7 @@
             <option value="react">React Component (JSX)</option>
             <option value="vue">Vue 3 Single File Component</option>
             <option value="svelte">Svelte Component</option>
+            <option value="rust">Rust (egui)</option>
           </select>
         </div>
         <div class="prop-row">

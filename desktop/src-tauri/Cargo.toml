@@ -1,6 +1,6 @@
 [package]
 name = "designstudio"
-version = "3.41.0"
+version = "3.44.0"
 description = "DesignStudio — design, animate, media and 3D tool (desktop)"
 edition = "2021"
 publish = false

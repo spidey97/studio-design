@@ -10,6 +10,44 @@ Each change has an ID (`DS-<version>-NN`) so issues can be sorted, referenced an
 
 ---
 
+## 3.44.0 — 2026-12-25 · Click audit
+
+| ID | Tag | Change |
+|---|---|---|
+| DS-3.44.0-01 | NEW | **Click audit** (`tests/click-audit.js`). Every visible button, tab, menu item, select and checkbox (≈ 600 across 16 app states: Design with rect / text / frame / multi-selection, Prototype, Inspect, triggers with an open card, auto layout, Animate with and without keys, 3D, 3D object, Media with a clip, Handover, menus) is clicked one at a time on a fresh app. It catches errors, clicks with no effect, and icons with no label or empty SVG. Result: **0 errors, 0 unlabeled or empty icons**. All 10 drawing tools and all 4 effect types were also checked by drawing / adding through the panel. |
+| DS-3.44.0-02 | FIX | **Media › frame buttons** ◀ ▶ Delete were active where they could not act (◀ on the first frame, ▶ on the last, Delete on a one-frame clip) and did nothing. They are now greyed there. |
+| DS-3.44.0-03 | CHG | Plugins menu: the empty-state row read like a link ("No plugins yet: open Plugin Studio") but could not be clicked. It now reads "No plugins installed yet"; Plugin Studio… is the item above. |
+| DS-3.44.0-04 | NEW | **QA:** a frame-button test in `fixes343`. |
+
+---
+
+## 3.43.0 — 2026-12-25 · Audit fixes
+
+| ID | Tag | Change |
+|---|---|---|
+| DS-3.43.0-01 | FIX | **Health light no longer turns red on a spike.** High CPU or slow response now counts as an *Issue* only if it lasts 15 s; a short spike (opening 3D, an export) shows *Check* and is labelled "short spike". |
+| DS-3.43.0-02 | FIX | **Project name no longer cut off.** The name box grows with the text (80–240 px; tighter below 1366 px so the top bar still fits). |
+| DS-3.43.0-03 | NEW | **Export › Production Code › Rust (egui):** the whole screen as one `pub fn …(ui: &mut egui::Ui)`, layers in paint order; downloads as `.rs`. |
+| DS-3.43.0-04 | FIX | **Linked 3D layers encode once.** They were saved as both PNG and WebP on every 3D edit; now WebP (PNG where WebP isn't supported). |
+| DS-3.43.0-05 | CHG | **Commit is always in the Design top bar.** Greyed until screens are selected; clicking it then says what to do. Makes the handover path discoverable. |
+| DS-3.43.0-06 | CHG | **Animate:** the "Make your first animation" coach moves to the right of the timeline instead of covering the playhead. |
+| DS-3.43.0-07 | CHG | **3D:** the top-bar zoom label reads *Focus* (camera % in its tooltip) instead of a 2D-style percentage. Long status-bar hints are cut with "…" instead of pushing the bar. |
+| DS-3.43.0-08 | NEW | **QA:** new `fixes343` suite (Rust screen export, title width at 1440 px, CPU spike → Check / sustained → Issue); the handover test now expects the greyed Commit button. |
+
+---
+
+## 3.42.0 — 2026-12-20 · Drop shadow fixes
+
+| ID | Tag | Change |
+|---|---|---|
+| DS-3.42.0-01 | FIX | **Translucent fills looked opaque with a drop shadow.** The shadow was cast by a solid copy of the shape drawn under it. The caster is now drawn off-canvas and only its shadow lands, kept outside the shape (as in Figma / CSS), so a 30% fill stays 30%. |
+| DS-3.42.0-02 | FIX | **Images had no drop shadow.** Image layers (including transparent PNGs and linked 3D layers) now cast a shadow from their own pixels, following their shape and corner radius. |
+| DS-3.42.0-03 | FIX | **Switching an effect to Drop / Inner shadow broke it.** Changing the type from Layer / Background blur left out the X / Y / colour, so nothing was drawn. The missing values are now filled in (0, 4, 25% black) and the card rebuilds with the shadow fields. |
+| DS-3.42.0-04 | NEW | **Negative spread** now shrinks the shadow, and stroke-only shapes include spread. |
+| DS-3.42.0-05 | NEW | **QA:** new `shadow` suite (5 pixel tests: offset, translucent fill, PNG image, spread ±, text, panel type switch). |
+
+---
+
 ## 3.41.0 — 2026-12-18 · Native Rust GIF export in the desktop app
 
 | ID | Tag | Change |

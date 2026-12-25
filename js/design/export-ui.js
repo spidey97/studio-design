@@ -135,7 +135,7 @@ const ExportMixin = {
     if (this.exportTab === 'animation') return this.exportAnimation();
     if (this.exportTab === 'code') {
       const type = document.getElementById('exp-code-type').value, fw = document.getElementById('exp-code-framework').value;
-      const ext = type === 'svg-raw' ? 'svg' : type === 'tokens' ? 'tokens.json' : type === 'css-only' ? 'css' : { react: 'jsx', vue: 'vue', svelte: 'svelte' }[fw] || 'html';
+      const ext = type === 'svg-raw' ? 'svg' : type === 'tokens' ? 'tokens.json' : type === 'css-only' ? 'css' : { react: 'jsx', vue: 'vue', svelte: 'svelte', rust: 'rs' }[fw] || 'html';
       Utils.download(document.getElementById('exp-code-output-area').value, `${this.exportName(this.exportScopeRoots())}.${ext}`, 'text/plain');
       Utils.toast(`Downloaded .${ext}`, '⬇️');
     }

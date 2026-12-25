@@ -868,6 +868,7 @@ const MediaMixin = {
     if (!this.mediaHasClip()) return;
     m.cur = (i + m.frames.length) % m.frames.length;
     this.mediaDrawStage();
+    this.mediaFrameButtons();
     document.querySelector(`#md-strip .md-thumb[data-i="${m.cur}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   },
   mediaPlay(on) {
@@ -895,9 +896,17 @@ const MediaMixin = {
     if (op === 'dup') m.cur = i + 1;
     this.mediaSetClip({ frames, loop: m.loop, audio: op === 'del' || op === 'dup' ? null : m.audio }, false);
   },
+  /** v3.44: frame-order buttons reflect what they can do (no silent no-ops at the ends). */
+  mediaFrameButtons() {
+    const m = this.media, n = this.mediaHasClip() ? m.frames.length : 0, $ = (id) => document.getElementById(id);
+    if ($('md-f-left')) $('md-f-left').disabled = !n || m.cur <= 0;
+    if ($('md-f-right')) $('md-f-right').disabled = !n || m.cur >= n - 1;
+    if ($('md-f-del')) $('md-f-del').disabled = n <= 1;
+  },
   mediaRenderStrip() {
     const m = this.media, strip = document.getElementById('md-strip');
     strip.innerHTML = '';
+    this.mediaFrameButtons();
     if (!this.mediaHasClip()) return;
     const H = 56;
     const many = m.frames.length > 400;

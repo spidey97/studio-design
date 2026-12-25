@@ -47,7 +47,7 @@ const UiShellMixin = {
   },
   t3ZoomLabel() {
     const lbl = document.getElementById('btn-zoom-level'); if (!lbl) return;
-    if (this.section === '3d' && this.s3?.ready) { const s3 = this.s3, d = s3.camera.position.distanceTo(s3.orbit.target); s3._d0 = s3._d0 || d || 1; lbl.textContent = `${Math.round((s3._d0 / Math.max(0.001, d)) * 100)}%`; lbl.title = '3D camera zoom — click to frame the selection (F)'; }
+    if (this.section === '3d' && this.s3?.ready) { const s3 = this.s3, d = s3.camera.position.distanceTo(s3.orbit.target); s3._d0 = s3._d0 || d || 1; lbl.textContent = 'Focus'; lbl.title = `3D camera ${Math.round((s3._d0 / Math.max(0.001, d)) * 100)}% — click to frame the selection (F); − / + dolly the camera`; }
     else if (this.section === 'media') { const G = this.media?.mg && this.mgGeom(); lbl.textContent = G?.has ? `${Math.round(G.s * 100)}%` : '—'; lbl.title = 'Media zoom — click to fit'; }
     else { lbl.textContent = `${Math.round(this.model.zoom * 100)}%`; lbl.title = 'Zoom to fit (Shift+1)'; }
     const sb = document.getElementById('btn-toggle-snap'), gb = document.getElementById('btn-toggle-grid'), tb = document.getElementById('btn-toggle-timeline');

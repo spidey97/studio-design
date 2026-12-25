@@ -74,6 +74,13 @@ const DiagnosticsMixin = {
     items.push({ key: 'net', label: 'API response time', level: nLevel, value: n.count ? `${this.dgMs(n.p95)} p95` : 'No calls', detail: n.count ? `${n.count} calls · p50 ${this.dgMs(n.p50)} · ${n.errors} error${n.errors === 1 ? '' : 's'}` : 'AI providers, MCP bridge and local models are timed here', spark: this.dg.hist.net });
     const since = Date.now() - 15 * 60000, errs = D.logs.filter(l => l.level === 'error' && l.t >= since).length, warns = D.logs.filter(l => l.level === 'warn' && l.t >= since).length;
     items.push({ key: 'err', label: 'Errors', level: errs ? 'warn' : 'ok', value: String(errs), detail: `${warns} warning${warns === 1 ? '' : 's'} · last 15 min` });
+    // v3.43: CPU / responsiveness count as an Issue only when they stay bad for 15 s (a 3D boot or an export is a spike, not a fault)
+    const badSince = (this.dg.badSince ||= {}), nowMs = Date.now();
+    for (const it of items) if (it.key === 'cpu' || it.key === 'lag') {
+      if (it.level !== 'bad') { delete badSince[it.key]; continue; }
+      badSince[it.key] ??= nowMs;
+      if (nowMs - badSince[it.key] < 15000) { it.level = 'warn'; it.detail += ' · short spike'; }
+    }
     const order = { ok: 0, na: 0, warn: 1, bad: 2 }, worst = items.reduce((a, i) => Math.max(a, order[i.level]), 0);
     return { level: ['ok', 'warn', 'bad'][worst], items };
   },

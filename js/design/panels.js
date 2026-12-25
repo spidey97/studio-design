@@ -720,7 +720,7 @@ const PanelsMixin = {
           ${isShadow ? '<div class="prop-input-group"><span data-scrub="spread">Spread</span><input type="number" data-k="spread"/></div>' : ''}
         </div>`;
       const typeSel = card.querySelector('.sel-eff-type'); typeSel.value = eff.type;
-      typeSel.addEventListener('change', () => { each(idx, e => { e.type = typeSel.value; }); this.commit(); });
+      typeSel.addEventListener('change', () => { each(idx, e => { e.type = typeSel.value; if (e.type.endsWith('Shadow')) { e.x ??= 0; e.y ??= 4; e.blur ??= 12; e.spread ??= 0; e.color ??= 'rgba(0,0,0,0.25)'; } else e.blur ??= 8; }); list._for = null; this.commit(); }); // v3.42: switching to a shadow fills in its offset and colour
       card.querySelectorAll('input[data-k]').forEach(inp => {
         const k = inp.dataset.k;
         inp.value = Utils.round(eff[k] || 0, 2);

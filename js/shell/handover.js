@@ -35,7 +35,7 @@ const HandoverMixin = {
       const b = document.createElement('button'); b.id = 'ho-commit'; b.type = 'button'; b.className = 'ho-commit'; b.hidden = true;
       b.title = 'Freeze the selected design as a new version for developers (Ctrl+Alt+Enter)';
       b.innerHTML = '<span class="ho-commit-i" aria-hidden="true">⇪</span><span class="ho-commit-t">Commit</span><span class="ho-commit-n"></span>';
-      b.addEventListener('click', () => this.hoCommitDialog());
+      b.addEventListener('click', () => { if (b.classList.contains('is-empty')) { Utils.toast('Select the screens to hand over first (Ctrl+A selects everything)', 'ℹ️'); return; } this.hoCommitDialog(); });
       play.before(b); // top bar, left of Play, so Play and Export never move when it appears
     }
     if (this.commands) { this.commands.handoverCommit = { run: () => this.hoCommitDialog() }; this.commands.handover = { run: () => this.setSection('handover') }; }
@@ -54,8 +54,11 @@ const HandoverMixin = {
   },
   hoSyncButton() {
     const b = document.getElementById('ho-commit'); if (!b || !this.model) return;
-    const n = this.section === 'design' && this.uiMode !== 'animate' && !this.previewing ? this.hoRoots().length : 0;
-    b.hidden = !n;
+    const show = this.section === 'design' && this.uiMode !== 'animate' && !this.previewing;
+    const n = show ? this.hoRoots().length : 0;
+    b.hidden = !show; // v3.43: always visible in Design; greyed until something is selected
+    b.classList.toggle('is-empty', !n); b.setAttribute('aria-disabled', String(!n));
+    b.title = n ? 'Freeze the selected design as a new version for developers (Ctrl+Alt+Enter)' : 'Select the screens to hand over (Ctrl+A for all), then Commit';
     if (n) { const all = n === this.model.roots().length; b.querySelector('.ho-commit-n').textContent = all ? 'all' : String(n); b.setAttribute('aria-label', `Commit ${all ? 'the whole page' : `${n} screen${n === 1 ? '' : 's'}`} to Developer Handover`); b.querySelector('.ho-commit-n').title = `${n} screen${n === 1 ? '' : 's'}`; }
   },
 
