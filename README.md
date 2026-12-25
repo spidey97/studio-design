@@ -1,13 +1,49 @@
-# DesignStudio — source
+<p align="center">
+  <img src="docs/readme/banner.png" alt="DesignStudio: design, motion, media and 3D in one app" width="100%">
+</p>
 
-Design, motion, media and 3D in one offline browser app. Free for noncommercial use: [PolyForm Noncommercial 1.0.0](LICENSE.txt). © 2026 DesignStudio.
+<h3 align="center">Design, motion, media and 3D in one app.</h3>
+<p align="center">
+Vector UI design, timeline animation, prototyping, image and GIF tools, a 3D view and developer handover.<br>
+Works offline, no account. Heavy media work runs on an engine written in Rust.
+</p>
+
+<table align="center">
+  <tr>
+    <td align="center" width="200"><h3>2.2 MB</h3>Windows installer</td>
+    <td align="center" width="200"><h3>1 file</h3>the whole app as one HTML file, no install</td>
+    <td align="center" width="200"><h3>5 in 1</h3>Design · Animate · Media · 3D · Handover</td>
+    <td align="center" width="200"><h3>0 accounts</h3>works offline, projects stay on your computer</td>
+  </tr>
+</table>
+
+<p align="center">
+  <a href="../../releases/latest"><img src="https://img.shields.io/github/v/release/spidey97/studio-design?label=download&color=e8590c" alt="Latest version"></a>
+  <a href="../../releases"><img src="https://img.shields.io/github/downloads/spidey97/studio-design/total?label=downloads" alt="Downloads"></a>
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-222" alt="Windows 10 and 11, x64">
+  <img src="https://img.shields.io/badge/macOS-Apple%20silicon%20(beta)-222" alt="macOS Apple silicon, beta">
+  <img src="https://img.shields.io/badge/Linux-x86--64%20(beta)-222" alt="Linux x86-64, beta">
+  <a href="LICENSE.txt"><img src="https://img.shields.io/badge/license-PolyForm%20Noncommercial-222" alt="License: PolyForm Noncommercial 1.0.0"></a>
+</p>
+
+<p align="center">
+  <a href="../../releases/latest"><img src="https://img.shields.io/badge/Download_for_Windows-e8590c?style=for-the-badge&logo=windows&logoColor=white" alt="Download for Windows"></a>
+  <a href="../../releases/latest"><img src="https://img.shields.io/badge/Download_for_macOS_(beta)-222?style=for-the-badge&logo=apple&logoColor=white" alt="Download for macOS (beta)"></a>
+  <a href="../../releases/latest"><img src="https://img.shields.io/badge/Linux_(beta)-222?style=for-the-badge&logo=linux&logoColor=white" alt="Download for Linux (beta)"></a>
+  <a href="../../releases/latest"><img src="https://img.shields.io/badge/Open_in_browser_(no_install)-2f6fed?style=for-the-badge&logo=googlechrome&logoColor=white" alt="No-install HTML version"></a>
+</p>
+
+<p align="center"><img src="docs/readme/screenshot.png" alt="DesignStudio Design view: layers, canvas and properties" width="100%"></p>
 
 ## Download and use
-1. Open the [latest release](../../releases/latest) and download **`DesignStudio.html`**: the whole app in one file, about 2.4 MB.
-2. Double-click it. It opens in your browser and works offline. Nothing to install, no account.
-3. Save your work with **File › Save** (`.designstudio.json` project files). To update, download the new `DesignStudio.html` and replace the old one in the same folder.
+| System | File on the [latest release](../../releases/latest) |
+|---|---|
+| **Windows 10 / 11** | `DesignStudio_<version>_x64-setup.exe` (or the `.msi`). Windows may say *protected your PC*: the installer is not code-signed yet, so choose **More info › Run anyway**. |
+| **macOS** (beta) | `DesignStudio_<version>_aarch64.dmg` (Apple silicon) |
+| **Linux** (beta) | `.AppImage` or `.deb` |
+| **No install** | `DesignStudio-<version>.html`: double-click to open it in Chrome or Edge. Works offline. |
 
-Recommended: Chrome or Edge (latest). Firefox and Safari also work.
+Save your work with **File › Save** (`.designstudio.json` project files). Free for personal, study and non-profit use: [PolyForm Noncommercial 1.0.0](LICENSE.txt). © 2026 DesignStudio.
 
 ## Run from source
 Clone the repo and open `index.html` in Chrome / Edge. No build step, no server, no network.
@@ -38,7 +74,7 @@ Each module is a mixin assigned onto `StudioApp.prototype`; `bindX()` calls are 
 ## Quality
 ```bash
 cd tests && npm i && npx playwright install chromium
-node qa.js                         # 157 tests in 21 suites (see tests/README.md)
+node qa.js                         # 221 tests in 28 suites (see tests/README.md)
 node qa.js --app=../release/DesignStudio-<version>.html   # test the release build
 node load.js                       # load & soak tests: big docs, leaks, playback, autosave, media, 3D, MCP server → tests/LOAD-REPORT.md
 node load.js --quick               # ~2 min pass (or --only=s1,s9)
@@ -54,7 +90,7 @@ node load.js --quick               # ~2 min pass (or --only=s1,s9)
 1. Bump `js/core/version.js` and add a `CHANGELOG.md` entry (`DS-<version>-NN` IDs).
 2. `npm i -D terser` in `tools/` once, then `node tools/build.mjs` → `release/DesignStudio-<version>.html`.
 3. From `tests/`: `node qa.js --app=../release/DesignStudio-<version>.html`; all suites pass.
-4. Create a GitHub release tagged `v<version>` and attach the build renamed to `DesignStudio.html`.
+4. Push a branch named `release/v<version>`. GitHub Actions builds the Windows, macOS and Linux apps and publishes the GitHub Release with every download attached.
 
 ## Security
 Strict CSP in `index.html`; every file and project load goes through `js/core/security.js` (safe JSON, sanitising, pixel / size limits, inline-only images); glTF external references are refused in `scene3d-core`; the MCP bridge binds 127.0.0.1, checks Host / Origin and pairs with the tab.
