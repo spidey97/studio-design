@@ -1,13 +1,13 @@
 # DesignStudio desktop app — builds Windows (.msi + .exe), macOS (.dmg) and Linux (.deb + .AppImage) installers.
 # Runs from GitHub › Actions › "Desktop app" › Run workflow, or on a push to a `desktop-build/**` branch:
-# installers are attached to the run as artifacts. On a version tag (v3.44.0 …) it also publishes a GitHub
-# Release with the Windows / macOS / Linux installers and the single-file app (only that job may write).
+# installers are attached to the run as artifacts. A push to a `release/v<version>` branch (release/v3.44.0)
+# also publishes the GitHub Release v<version> with the Windows / macOS / Linux installers and the single-file
+# app; the tag is created by the release (only that job may write).
 name: Desktop app
 on:
   workflow_dispatch:
   push:
-    branches: ['desktop-build/**']
-    tags: ['v*']
+    branches: ['desktop-build/**', 'release/v*']
 permissions:
   contents: read
 jobs:
@@ -50,8 +50,8 @@ jobs:
           if-no-files-found: ignore
 
   release:
-    # version tags only; runs even if one platform failed, publishing what was built
-    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') }}
+    # release/v<version> branches only; runs even if one platform failed, publishing what was built
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/heads/release/v') }}
     needs: build
     runs-on: ubuntu-22.04
     permissions:
@@ -71,9 +71,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          V="${GITHUB_REF_NAME#v}"
+          TAG="${GITHUB_REF_NAME#release/}"; V="${TAG#v}"
           APPV=$(sed -n "s/.*APP_VERSION = '\(.*\)'.*/\1/p" js/core/version.js)
-          [ "$V" = "$APPV" ] || { echo "Tag $GITHUB_REF_NAME does not match APP_VERSION $APPV"; exit 1; }
+          [ "$V" = "$APPV" ] || { echo "Branch $GITHUB_REF_NAME does not match APP_VERSION $APPV"; exit 1; }
           cp "release/DesignStudio-$V.html" "dist/DesignStudio-$V.html"
           {
             echo "## Download"
@@ -89,4 +89,4 @@ jobs:
             awk -v v="$V" 'index($0, "## " v " ")==1 {f=1; next} /^## / {if (f) exit} f' CHANGELOG.md
           } > notes.md
           ls -la dist
-          gh release create "$GITHUB_REF_NAME" --title "DesignStudio $V" --notes-file notes.md dist/*
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "DesignStudio $V" --notes-file notes.md dist/*
